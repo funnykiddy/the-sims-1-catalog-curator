@@ -1,0 +1,7 @@
+# Build/test tooling only; these packages are not runtime app dependencies.
+ziglang==0.14.1
+clang-format==19.1.7
+clang-tidy==19.1.0 ; platform_system == "Linux"
+ruff==0.12.12
+Pillow==11.3.0
+pefile==2024.8.26

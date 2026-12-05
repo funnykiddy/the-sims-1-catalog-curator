@@ -1,0 +1,183 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Windows-only integration checks. Creates its own temporary vault and IFFs;
+ * does not use the user's real backup folder or game directory.
+ */
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include "backup_management_windows.hpp"
+#include <cassert>
+#include <filesystem>
+#include <functional>
+static void fails(const std::function<void()>& f) {
+    bool bad = false;
+    try {
+        f();
+    } catch (const std::exception&) {
+        bad = true;
+    }
+    assert(bad);
+}
+static sc::Bytes iff(int value) {
+    sc::Bytes h(64);
+    memcpy(h.data(), "IFF FILE 2.5:TYPE FOLLOWED BY SIZE", 32);
+    auto r = scwrite::newResource("TEST", 1, 16, "Temporary fixture");
+    r.data.resize(size_t(value + 1), uint8_t(value));
+    return scwrite::rebuild(h, {r});
+}
+struct Temp {
+    std::wstring path;
+    Temp() {
+        wchar_t base[32768], name[32768];
+        assert(GetTempPathW(32768, base) && GetTempFileNameW(base, L"scb", 0, name));
+        assert(DeleteFileW(name) && CreateDirectoryW(name, nullptr));
+        path = name;
+    }
+    ~Temp() {
+        std::error_code ec;
+        for (std::filesystem::recursive_directory_iterator it(path, ec), end; !ec && it != end;
+             it.increment(ec))
+            if (!it->is_directory(ec))
+                SetFileAttributesW(it->path().c_str(), FILE_ATTRIBUTE_NORMAL);
+        std::filesystem::remove_all(path, ec);
+    }
+};
+static scmanagewin::Record find(const std::wstring& vault, const std::wstring& path) {
+    auto list = scmanagewin::inventory(vault);
+    for (const auto& r : list.records)
+        if (r.path == path)
+            return r;
+    throw std::runtime_error("Expected backup is missing");
+}
+static scmanagewin::Record latest(const std::wstring& vault, const std::wstring& source) {
+    auto list = scmanagewin::inventory(vault);
+    for (const auto& r : list.records)
+        if (r.source == source)
+            return r;
+    throw std::runtime_error("Expected source is missing");
+}
+int wmain() {
+    try {
+        Temp temp;
+        auto vault = temp.path + L"\\Backups", objects = temp.path + L"\\Objects",
+             source = objects + L"\\chair.iff";
+        scbackup::mkdir(vault);
+        scbackup::mkdir(objects);
+        const auto old = iff(1), current = iff(2), other = iff(3);
+        scbackup::writeChecked(source, current);
+        auto stored = scbackup::store(vault, source, old);
+        auto record = find(vault, stored);
+        assert(record.source == source);
+        auto review = scmanagewin::review(vault, record, source);
+        auto restored = scmanagewin::restore(vault, record, review, true);
+        assert(restored.changed && !restored.undo.empty());
+        assert(scbackup::read(source) == old && scbackup::read(restored.undo) == current);
+        auto undo = latest(vault, source);
+        review = scmanagewin::review(vault, undo, source);
+        assert(scmanagewin::restore(vault, undo, review, true).changed);
+        assert(scbackup::read(source) == current);
+        // Refuse ReplaceFile by holding a separate non-delete-shared handle.
+        // A failed restore with an intact original must not displace the
+        // selected backup with a redundant provisional undo copy.
+        record = latest(vault, source);
+        review = scmanagewin::review(vault, record, source);
+        size_t beforeFailure = scmanagewin::inventory(vault).records.size();
+        {
+            scbackup::File blocker(CreateFileW(
+                source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
+            assert(blocker.h != INVALID_HANDLE_VALUE);
+            fails([&] { scmanagewin::restore(vault, record, review, true); });
+        }
+        assert(scbackup::read(source) == current && scbackup::read(record.path) == old &&
+               scmanagewin::inventory(vault).records.size() == beforeFailure);
+        record = latest(vault, source);
+        auto flags = GetFileAttributesW(source.c_str());
+        assert(SetFileAttributesW(source.c_str(), flags | FILE_ATTRIBUTE_READONLY));
+        review = scmanagewin::review(vault, record, source);
+        restored = scmanagewin::restore(vault, record, review, true);
+        assert(restored.changed && scbackup::read(source) == old);
+        assert(GetFileAttributesW(source.c_str()) == (flags | FILE_ATTRIBUTE_READONLY));
+        assert(SetFileAttributesW(source.c_str(), flags));
+        // An identical restore has no replacement and does not rotate backups.
+        stored = scbackup::store(vault, source, old);
+        record = find(vault, stored);
+        size_t count = scmanagewin::inventory(vault).records.size();
+        review = scmanagewin::review(vault, record, source);
+        restored = scmanagewin::restore(vault, record, review, true);
+        assert(!restored.changed && restored.undo.empty() &&
+               scmanagewin::inventory(vault).records.size() == count);
+        auto recovered = objects + L"\\recovered.iff";
+        review = scmanagewin::review(vault, record, recovered);
+        restored = scmanagewin::restore(vault, record, review, false);
+        assert(restored.changed && restored.undo.empty() && scbackup::read(recovered) == old &&
+               scbackup::read(record.path) == old);
+        auto race = objects + L"\\arrived.iff";
+        review = scmanagewin::review(vault, record, race);
+        scbackup::writeChecked(race, other);
+        fails([&] { scmanagewin::restore(vault, record, review, false); });
+        assert(scbackup::read(race) == other);
+        // Changes after review, including attribute-only changes, must abort.
+        review = scmanagewin::review(vault, record, source);
+        assert(SetFileAttributesW(source.c_str(), flags | FILE_ATTRIBUTE_READONLY));
+        fails([&] { scmanagewin::restore(vault, record, review, true); });
+        assert(scbackup::read(source) == old);
+        assert(SetFileAttributesW(source.c_str(), flags));
+        // A held backup cannot be renamed, deleted or written behind the UI.
+        {
+            scmanagewin::Lease held(vault, record);
+            assert(!DeleteFileW(record.path.c_str()));
+            HANDLE write = CreateFileW(record.path.c_str(),
+                                       GENERIC_WRITE,
+                                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                       nullptr,
+                                       OPEN_EXISTING,
+                                       0,
+                                       nullptr);
+            assert(write == INVALID_HANDLE_VALUE);
+        }
+        // A replaced .bak at the same name cannot inherit an earlier approval.
+        assert(DeleteFileW(record.path.c_str()));
+        scbackup::writeChecked(record.path, other);
+        fails([&] { scmanagewin::review(vault, record, source); });
+        fails([&] { scmanagewin::remove(vault, record); });
+        assert(scbackup::read(source) == old);
+        record = find(vault, record.path);
+        auto marker = vault + L"\\" + record.object + L"\\original-path.txt";
+        assert(DeleteFileW(marker.c_str()));
+        scbackup::writeChecked(marker, scbackup::pathBytes(objects + L"\\different.iff"));
+        record = find(vault, record.path);
+        assert(record.source.empty());
+        auto orphan = objects + L"\\orphan-recovered.iff";
+        review = scmanagewin::review(vault, record, orphan);
+        assert(scmanagewin::restore(vault, record, review, false).changed);
+        assert(scbackup::read(orphan) == other);
+        // No deletion outside strict managed names and exact vault paths.
+        auto forged = record;
+        forged.path = source;
+        fails([&] { scmanagewin::remove(vault, forged); });
+        forged = record;
+        forged.object = L"..";
+        fails([&] { scmanagewin::remove(vault, forged); });
+        assert(scbackup::read(source) == old);
+        auto unrelated = vault + L"\\" + record.object + L"\\keep-me.bak";
+        scbackup::writeChecked(unrelated, {1, 2, 3});
+        auto rows = scmanagewin::inventory(vault).records;
+        for (const auto& r : rows)
+            scmanagewin::remove(vault, r);
+        scmanagewin::pruneEmpty(vault, record.object);
+        assert(scbackup::read(unrelated) == sc::Bytes({1, 2, 3}));
+        assert(scmanagewin::inventory(vault).records.empty());
+        assert(scbackup::read(source) == old && scbackup::read(recovered) == old &&
+               scbackup::read(orphan) == other);
+        puts("PASS: native restore/undo, read-only preservation, no-op, missing destination and "
+             "restore-as");
+        puts("PASS: review races and replaced backups rejected; marker mismatch supports "
+             "restore-as; deletion touches only exact managed backups");
+        puts("PASS: unrelated vault files and every restored IFF remain; all test data stayed in "
+             "the disposable temporary tree");
+        return 0;
+    } catch (const std::exception& e) {
+        fprintf(stderr, "FAIL: %s\n", e.what());
+        return 1;
+    }
+}

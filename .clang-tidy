@@ -1,0 +1,4 @@
+Checks: '-*,clang-analyzer-core.*,clang-analyzer-cplusplus.*'
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/source/.*'
+FormatStyle: file
