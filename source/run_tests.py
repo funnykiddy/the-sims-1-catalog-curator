@@ -97,6 +97,8 @@ def main():
             flags = ["-std=c++17", "-O1", "-g"]
             if os.name == "nt":
                 flags += ["-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN"]
+                if name in ("renderer_cli", "iff_write_cli"):
+                    flags += ["-municode"]
             if a.sanitize:
                 flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-no-pie"]
             exe = work / (name + (".exe" if os.name == "nt" else ""))
