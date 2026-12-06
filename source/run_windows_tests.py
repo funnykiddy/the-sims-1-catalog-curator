@@ -38,10 +38,19 @@ def main():
     if not SELF_CONTAINED <= {test.stem for test in tests}:
         raise RuntimeError("A required self-contained Windows test is missing")
     with tempfile.TemporaryDirectory(prefix="curator-windows-tests-") as tmp:
+        # Use the same Windows controls manifest as the application.
+        resources = Path(tmp) / "app.res"
+        subprocess.run(
+            [zig, "rc", "/c", "65001", "/fo", str(resources), "app.rc"],
+            cwd=source,
+            check=True,
+        )
 
         def compile_test(test):
             exe = Path(tmp) / (test.stem + ".exe")
-            result = subprocess.run(windows_command(zig, test, exe), capture_output=True, text=True)
+            result = subprocess.run(
+                windows_command(zig, test, exe, extra=[resources]), capture_output=True, text=True
+            )
             if result.returncode:
                 raise RuntimeError(test.name + "\n" + result.stdout + result.stderr)
             return test, exe
