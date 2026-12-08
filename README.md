@@ -36,9 +36,7 @@ The separate source-only archive contains no executable, DLL or compiled object 
 5. **Save thumbnail** explicitly writes the generated catalog bitmap into the IFF. Browsing and viewing do not change the IFF. A new bitmap is generated from stored sprites; an embedded image is used as a display fallback when static rendering is unavailable.
 6. **Delete IFF** asks Yes/No, with No as the default, and shows the full path. Yes moves the entire IFF, including every object it contains, to the Windows Recycle Bin. The application refuses a permanent-delete fallback. Close the game while managing its objects.
 
-The custom screenshot commands were removed in 1.6; use the normal Windows screenshot controls.
-
-The main window starts at **800 × 600** logical pixels and is resizable. At Windows display scaling above 100%, the physical size increases to keep controls readable. The editor starts at 960 × 700, can resize down to 800 × 600, and uses a description box with more than twice the original area at its minimum size. There is no Focus button. There is one expansion indicator.
+The main window starts at **800 × 600** logical pixels and is resizable. At Windows display scaling above 100%, the physical size increases to keep controls readable. The editor starts at 960 × 700, can resize down to 800 × 600, and uses a description box with more than twice the original area at its minimum size.
 
 The indicator reports the highest recognizable expansion-pack check found in the object's scripts. It is evidence of a check, **not proof of the object's minimum expansion requirement**. If none is found, it says the requirement is not determined. The program never executes those scripts.
 
@@ -126,7 +124,7 @@ Custom presets are stored in `%LOCALAPPDATA%\The Sims 1 Catalog Curator\presets.
 
 Choose **Help → Help / Documentation** or press **F1**. Search by feature or task, select a topic in the scrollable left list, and read its instructions/tips on the right. The instructions wrap and scroll; normal Windows selection/copy controls work. Help can remain open while you work and never commits edits. **Preset help** opens the matching topic from the preset window. Editor/interaction F1 help targets their relevant topic where Windows routes WM_HELP.
 
-**About** is a separate window with the application name, version, last-updated date, Windows x64 target, funnykiddy credit, AI-assisted coding acknowledgement, inspiration credits, license information, independence statement and preview-testing limits. There is no invented support address or project website. See `ACKNOWLEDGEMENTS.md` for the full credits and `DESIGN_NOTES.md` for the researched design rationale.
+**About** is a separate window with the application name, version, last-updated date, Windows x64 target, AI-assisted coding acknowledgement, inspiration credits, license information, independence statement and preview-testing limits. See `ACKNOWLEDGEMENTS.md` for the full credits and `DESIGN_NOTES.md` for the researched design rationale.
 
 ## Interactions editor added in 1.7
 
