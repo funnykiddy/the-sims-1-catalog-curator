@@ -126,7 +126,7 @@ Choose **Help → Help / Documentation** or press **F1**. Search by feature or t
 
 **About** is a separate window with the application name, version, last-updated date, Windows x64 target, AI-assisted coding acknowledgement, inspiration credits, license information, independence statement and preview-testing limits. See `ACKNOWLEDGEMENTS.md` for the full credits and `DESIGN_NOTES.md` for the researched design rationale.
 
-## Interactions editor added in 1.7
+## Interactions editor 
 
 Choose **Edit object → Edit interactions…**. The popup lists the selected object's existing local interactions and has two tabs:
 
@@ -141,17 +141,11 @@ Objects with no supported local interaction table show an explanation. For examp
 
 Enabling an age group does not add missing animations or behavior; scripts can still hide or reject the action. Game behavior and the new popup still need Windows/in-game verification. Use disposable copies for initial testing.
 
-## Multi-tile stairs supported in 1.5
+## Multi-tile stairs 
 
 The supplied `8DSsmldungeonstairs.iff` now renders as a complete staircase at Far, Medium and Near zoom, with four rotations and four stored graphic states. Generated thumbnails use the assembled visible sections. **Save thumbnail** can embed them into its six catalog BMP resources; browsing and viewing leave the file untouched.
 
 This object contains four visible stair sections and five nonvisual landing pads/upper stubs. The renderer now excludes multi-tile child entries only when they declare graphic ID zero, zero graphic states and no dynamic layers, and no local DGRP 0 exists. It retains those entries unchanged in the IFF. An actual DGRP 0 still draws, and missing declared graphics or visible dynamic layers remain unsupported. This fix is verified for the supplied staircase; other stairs with different graphics or initialization needs may still need additional support.
-
-## Legacy files supported in 1.4
-
-The three supplied objects (`jack.iff`, `SmallWoodTable1.iff` and `ShotGun1.iff`) now pass thumbnail generation and object-view tests at all three zoom levels and all four rotations. The pumpkin also exposes seven stored graphic states.
-
-The previous parser blocked repeated opaque `XXXX` resource entries in the table and shotgun, and one extra terminal `0xA3` byte in `jack.iff`. These are now retained without discarding resource data. Browsing changes no files; explicit thumbnail saves and catalog edits preserve every unrelated resource and the terminal byte. Conflicting IDs for active resources remain blocked with a more specific error. This update does not add script execution or full dynamic-sprite initialization.
 
 ## Recursive folders
 
@@ -175,7 +169,7 @@ This renders stored SPR2/DGRP graphics. It does not run BHAVs, animate objects, 
 
 States containing **visible** dynamic layers still require initialization support and are refused automatically. The check covers all stored directions and zooms for the selected state; a truncated or malformed frame is never accepted as proof of transparency. Missing/external graphics can also prevent rendering. Some wall objects have empty rear views; those views remain empty. Stored states are capped at 64 common tile indices and are not a running game simulation. See `DYNAMIC_RENDERING.md` for the inspected bed and remaining work.
 
-## Image export added in 1.8
+## Image export
 
 Open **View object**, choose the angle, Far/Medium/Near zoom and any stored state, then click **Export image…**. Choose a filename and either PNG or Windows bitmap in the save dialog. The suggested name includes the object, stored state, zoom and angle. If you type a `.png` or `.bmp` extension yourself, it determines the output format.
 
