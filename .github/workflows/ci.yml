@@ -42,17 +42,19 @@ jobs:
           python source/run_tests.py --zig "$zig"
       - name: Compile integration suite and execute self-contained Windows cases
         run: python source/run_windows_tests.py --run
-      - name: Package Windows ZIP
+      - name: Stage Windows release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "release_out" | Out-Null
           Copy-Item -Path "TheSims1CatalogCurator.exe" -Destination "release_out"
           Copy-Item -Path "*.md" -Destination "release_out"
           Copy-Item -Path "licenses" -Destination "release_out\licenses" -Recurse
-          Compress-Archive -Path "release_out\*" -DestinationPath "Sims1CatalogCurator-Windows.zip" -Force
+          if (Test-Path "source\LICENSE-MPL-2.0.txt") {
+            Copy-Item -Path "source\LICENSE-MPL-2.0.txt" -Destination "release_out\LICENSE-MPL-2.0.txt"
+          }
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Sims1CatalogCurator-Windows
-          path: Sims1CatalogCurator-Windows.zip
+          path: release_out/
           if-no-files-found: error
