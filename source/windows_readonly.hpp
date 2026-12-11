@@ -22,6 +22,7 @@ inline FILE_BASIC_INFO inspect(HANDLE file) {
 inline scattrs::Outcome apply(const std::wstring& input, bool readOnly) {
     try {
         auto path = scfiles::normalize(input);
+        scfiles::DirectoryGuard folder(scfiles::parentDirectory(path));
         {
             // Files already in the requested state need no write access.
             scfiles::Handle query(

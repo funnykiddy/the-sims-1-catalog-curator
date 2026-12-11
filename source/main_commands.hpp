@@ -53,11 +53,14 @@ inline void extract(State* s) {
     path = scfiles::normalize(path);
     sc::require(extension(path, sccontent::wideExtension(s->kind)),
                 "Keep the original content type when extracting");
-    sc::require(scfiles::missing(path),
-                "Choose a new filename. Extraction does not overwrite existing files.");
-    scbackup::writeChecked(path, bytes);
-    auto split = path.find_last_of(L'\\');
-    root(s, path.substr(0, split == 2 ? 3 : split), path);
+    auto destination = scfiles::parentDirectory(path);
+    {
+        scfiles::DirectoryGuard folder(destination);
+        sc::require(scfiles::missing(path),
+                    "Choose a new filename. Extraction does not overwrite existing files.");
+        scbackup::writeChecked(path, bytes);
+    }
+    root(s, destination, path);
     status(s, L"Extracted a new file. The FAR archive was not changed.");
 }
 inline void batchReadOnly(State* s, bool enabled) {

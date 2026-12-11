@@ -6,6 +6,7 @@
 #include <shlobj.h>
 #include "iff_writer.hpp"
 #include "backup_policy.hpp"
+#include "version.h"
 
 namespace scbackup {
 inline std::wstring longPath(const std::wstring& p) {
@@ -57,20 +58,6 @@ inline void mkdir(const std::wstring& path) {
         sc::require(GetLastError() == ERROR_ALREADY_EXISTS,
                     "Cannot create the backup folder in Local AppData");
     sc::require(directory(path), "The backup location must be a regular folder");
-}
-inline std::wstring root(bool create = true) {
-    PWSTR value = nullptr;
-    HRESULT hr = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &value);
-    std::wstring base = value ? value : L"";
-    CoTaskMemFree(value);
-    sc::require(SUCCEEDED(hr) && !base.empty(),
-                "Cannot locate your Local AppData folder; IFF not changed");
-    auto parent = base + L"\\SimCategorizer", result = parent + L"\\Backups";
-    if (create) {
-        mkdir(parent);
-        mkdir(result);
-    }
-    return result;
 }
 inline std::wstring objectId(std::wstring path) {
     CharLowerBuffW(path.data(), DWORD(path.size()));
@@ -178,39 +165,51 @@ inline sc::Bytes pathBytes(const std::wstring& path) {
                 "Cannot encode backup path");
     return bytes;
 }
+inline std::wstring recordedSource(const std::wstring& marker) {
+    auto b = read(marker, 131072);
+    sc::require(!b.empty(), "The original path record is empty");
+    int n = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, (char*)b.data(), int(b.size()), nullptr, 0);
+    sc::require(n > 0, "The original path record is not valid UTF-8");
+    std::wstring saved(n, L'\0');
+    sc::require(
+        MultiByteToWideChar(
+            CP_UTF8, MB_ERR_INVALID_CHARS, (char*)b.data(), int(b.size()), saved.data(), n) == n &&
+            saved.find(L'\0') == std::wstring::npos,
+        "Invalid backup source record");
+    return saved;
+}
 inline std::wstring objectFolder(const std::wstring& vault, const std::wstring& source) {
     auto folder = vault + L"\\" + objectId(source);
     mkdir(folder);
     auto marker = folder + L"\\original-path.txt";
-    auto expected = pathBytes(source);
     if (regular(marker)) {
-        auto b = read(marker, 131072);
-        int n = MultiByteToWideChar(
-            CP_UTF8, MB_ERR_INVALID_CHARS, (char*)b.data(), int(b.size()), nullptr, 0);
-        sc::require(n > 0, "Invalid backup source record");
-        std::wstring saved(n, L'\0');
-        MultiByteToWideChar(
-            CP_UTF8, MB_ERR_INVALID_CHARS, (char*)b.data(), int(b.size()), saved.data(), n);
+        auto saved = recordedSource(marker);
         sc::require(!_wcsicmp(saved.c_str(), source.c_str()),
                     "This backup folder belongs to a different source; IFF not changed");
     } else
-        writeChecked(marker, expected);
+        writeChecked(marker, pathBytes(source));
     return folder;
+}
+inline std::wstring backupName(uint64_t stamp) {
+    static unsigned serial = 0;
+    wchar_t name[80];
+    swprintf(name,
+             80,
+             L"SCB1-%016llx-%08lx-%08x.bak",
+             (unsigned long long)stamp,
+             GetCurrentProcessId(),
+             ++serial);
+    return name;
+}
+inline uint64_t backupStamp(const std::wstring& name) {
+    return wcstoull(name.substr(5, 16).c_str(), nullptr, 16);
 }
 inline std::wstring store(const std::wstring& vault,
                           const std::wstring& source,
                           const sc::Bytes& bytes,
                           uint64_t stamp = 0) {
-    auto folder = objectFolder(vault, source);
-    static unsigned serial = 0;
-    wchar_t name[80];
-    swprintf(name,
-             80,
-             L"\\SCB1-%016llx-%08lx-%08x.bak",
-             (unsigned long long)(stamp ? stamp : now()),
-             GetCurrentProcessId(),
-             ++serial);
-    auto path = folder + name;
+    auto path = objectFolder(vault, source) + L"\\" + backupName(stamp ? stamp : now());
     writeChecked(path, bytes);
     return path;
 }
@@ -222,38 +221,134 @@ inline bool objectName(const std::wstring& name) {
             return false;
     return true;
 }
-inline void cleanup(const std::wstring& vault, const std::wstring& protect = L"") {
-    std::vector<Entry> entries;
-    std::vector<std::wstring> folders;
+inline bool relocateBackup(const std::wstring& from, const std::wstring& to) {
+    return MoveFileExW(longPath(from).c_str(), longPath(to).c_str(), MOVEFILE_WRITE_THROUGH) != 0;
+}
+// Both vault mutexes are held. Existing targets and unrecognised legacy data
+// are preserved, so interrupted upgrades can retry the remaining copies.
+inline void mergeLegacyVault(const std::wstring& legacy, const std::wstring& current) {
     WIN32_FIND_DATAW dir{};
-    Find dirs(FindFirstFileW(longPath(vault + L"\\*").c_str(), &dir));
+    Find dirs(FindFirstFileW(longPath(legacy + L"\\*").c_str(), &dir));
     if (dirs.h == INVALID_HANDLE_VALUE)
         return;
     do {
-        std::wstring name = dir.cFileName, folder = vault + L"\\" + name;
-        if (!objectName(name) || !(dir.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
-            (dir.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
-            !regular(folder + L"\\original-path.txt"))
+        std::wstring object = dir.cFileName, from = legacy + L"\\" + object,
+                     to = current + L"\\" + object;
+        if (!objectName(object) || !directory(from))
             continue;
+        if (relocateBackup(from, to) || !directory(to))
+            continue;
+        try {
+            auto source = recordedSource(from + L"\\original-path.txt");
+            auto other = recordedSource(to + L"\\original-path.txt");
+            if (objectId(source) != object || _wcsicmp(source.c_str(), other.c_str()) != 0)
+                continue;
+        } catch (const std::exception&) {
+            continue;
+        }
+        WIN32_FIND_DATAW snapshot{};
+        Find files(FindFirstFileW(longPath(from + L"\\SCB1-*.bak").c_str(), &snapshot));
+        if (files.h == INVALID_HANDLE_VALUE)
+            continue;
+        do {
+            std::wstring name = snapshot.cFileName, path = from + L"\\" + name;
+            if (!ownedName(name) || !regular(path))
+                continue;
+            auto destination = to + L"\\" + name;
+            if (!relocateBackup(path, destination) &&
+                GetFileAttributesW(longPath(destination).c_str()) != INVALID_FILE_ATTRIBUTES)
+                relocateBackup(path, to + L"\\" + backupName(backupStamp(name)));
+        } while (FindNextFileW(files.h, &snapshot));
+    } while (FindNextFileW(dirs.h, &dir));
+}
+inline std::wstring rootAt(const std::wstring& base, bool create = true) {
+    auto parent = base + L"\\" CURATOR_NAME_W, current = parent + L"\\Backups";
+    if (!create)
+        return current;
+    auto legacyParent = base + L"\\SimCategorizer", legacy = legacyParent + L"\\Backups";
+    try {
+        mkdir(parent);
+    } catch (const std::exception&) {
+        if (directory(legacyParent) && directory(legacy))
+            return legacy;
+        throw;
+    }
+    if (directory(legacyParent) && directory(legacy)) {
+        Lock oldLock(legacy), newLock(current);
+        if (directory(legacyParent) && directory(legacy)) {
+            if (relocateBackup(legacy, current)) {
+                sc::require(directory(current), "The migrated backup location is unavailable");
+                return current;
+            }
+            // Keep the old vault usable if Windows has blocked the rename.
+            if (!directory(current))
+                return legacy;
+            mergeLegacyVault(legacy, current);
+            RemoveDirectoryW(longPath(legacy).c_str());
+            return current;
+        }
+    }
+    mkdir(current);
+    return current;
+}
+inline std::wstring root(bool create = true) {
+    PWSTR value = nullptr;
+    HRESULT hr = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &value);
+    std::wstring base = value ? value : L"";
+    CoTaskMemFree(value);
+    sc::require(SUCCEEDED(hr) && !base.empty(),
+                "Cannot locate your Local AppData folder; IFF not changed");
+    return rootAt(base, create);
+}
+inline void cleanup(const std::wstring& vault, const std::wstring& protect = L"") {
+    // Call under the vault lock. Prune the changed source on every save, with
+    // an occasional full sweep to apply the shared budget and age other copies.
+    constexpr ULONGLONG interval = 5 * 60 * 1000;
+    static std::map<std::wstring, ULONGLONG> sweeps;
+    auto tick = GetTickCount64();
+    auto last = sweeps.find(vault);
+    bool full = protect.empty() || last == sweeps.end() || tick - last->second >= interval;
+    std::vector<Entry> entries;
+    std::vector<std::wstring> folders;
+    auto collect = [&](const std::wstring& name) {
+        auto folder = vault + L"\\" + name;
+        if (!objectName(name) || !directory(folder) || !regular(folder + L"\\original-path.txt"))
+            return;
         folders.push_back(folder);
         WIN32_FIND_DATAW file{};
         Find files(FindFirstFileW(longPath(folder + L"\\SCB1-*.bak").c_str(), &file));
         if (files.h == INVALID_HANDLE_VALUE)
-            continue;
+            return;
         do {
             if ((file.dwFileAttributes &
                  (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
                 !ownedName(file.cFileName))
                 continue;
             std::wstring filename = file.cFileName;
-            uint64_t stamp = wcstoull(filename.substr(5, 16).c_str(), nullptr, 16);
+            uint64_t stamp = backupStamp(filename);
             entries.push_back({folder + L"\\" + filename,
                                name,
                                stamp,
                                (uint64_t(file.nFileSizeHigh) << 32) | file.nFileSizeLow});
         } while (FindNextFileW(files.h, &file));
-    } while (FindNextFileW(dirs.h, &dir));
-    for (size_t i : expired(entries, now(), protect))
+    };
+    if (full) {
+        WIN32_FIND_DATAW dir{};
+        Find dirs(FindFirstFileW(longPath(vault + L"\\*").c_str(), &dir));
+        if (dirs.h == INVALID_HANDLE_VALUE)
+            return;
+        do {
+            if (dir.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                collect(dir.cFileName);
+        } while (FindNextFileW(dirs.h, &dir));
+        sweeps[vault] = tick;
+    } else {
+        auto prefix = vault + L"\\";
+        auto end = protect.find(L'\\', prefix.size());
+        if (protect.compare(0, prefix.size(), prefix) == 0 && end != std::wstring::npos)
+            collect(protect.substr(prefix.size(), end - prefix.size()));
+    }
+    for (size_t i : expired(entries, now(), protect, full))
         DeleteFileW(longPath(entries[i].path).c_str());
     for (auto& folder : folders) {
         unsigned count = 0;

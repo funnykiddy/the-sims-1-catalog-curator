@@ -1,3 +1,20 @@
+# Validation for v1.0.0-prerelease3
+
+## Build
+
+- Zig 0.14.1 and C++17 built the Windows x64 GUI with warnings treated as errors.
+- An independent source checkout with `core.autocrlf=true` preserved the manifest's LF bytes and produced a byte-identical executable on the same host and toolchain.
+- The 1,563,648-byte executable has SHA-256 `4259167813be733abf1e4e7777fa837b819793d94ef3c90fd68969102831ebed`.
+- Static PE checks cover the public `v1.0.0-prerelease3` and numeric `1.0.0.3` versions, normal execution privileges and the Per-Monitor v2 manifest.
+
+## Release checks
+
+- Formatting, Ruff and scoped clang-tidy checks passed. The portable suite ran with AddressSanitizer and UndefinedBehaviorSanitizer. Coverage includes backup retention, mismatched FAR lengths, indexed sprite frames and guided GUID repair. The interaction check used a synthetic table with the reported four-bit truncation. Optional game and custom-content fixtures were skipped.
+- All 13 Windows smoke sources cross-compiled with warnings treated as errors. The backup-management smoke covers a fresh vault, migration retry, restore after migration and a filename collision between vaults.
+- The synthetic guided repair plan queued 4,096 changes in about 1.4 milliseconds on this host. The previous model took about 2.5 seconds for the same choices. These timings exclude file reading, hashing, reference checks and Windows UI work.
+- The packaging script checks the executable identity, regenerates the source checksum manifest and verifies the contents of the Preview and Source ZIPs.
+- Native Windows smoke execution, interactive Windows Shell and Recycle Bin behavior, mixed-DPI rendering, Legacy Collection gameplay and Defender/SmartScreen checks remain pending.
+
 # Validation for v1.0.0-prerelease2
 
 ## Build
@@ -363,7 +380,7 @@ These are unverified, and should be tried on copies of objects outside the game 
 4. Save catalog changes, reopen the file and inspect it in the game. Confirm translated text, price and sorting behave as intended.
 5. Save a thumbnail, reopen the IFF and confirm the new embedded catalog image is visible. Verify the central backup contains the exact previous IFF bytes.
 6. Exercise read-only attributes, access-denied folders, a changed source file, a cancelled save and a simulated write failure. Check that errors preserve or clearly identify recovery files.
-7. Cancel Delete IFF with No, then test Yes on a disposable copy. Confirm it appears in the Recycle Bin and restores successfully. A location without recycling must refuse permanent deletion.
+7. Use a disposable copy and test No, then Yes. Compare both the Recycle Bin restore and the Manage backups restore with the original bytes. Repeat for a protected folder with normal app privileges, canceling and then approving the Windows permission prompt. Check that a mapped or removable drive is refused and that a disabled Recycle Bin on a fixed drive leaves a recoverable file. A report without a returned Recycle Bin item should show a failure and the recovery path if a copy was created.
 8. Verify backup migration/retention using disposable backups, including a game folder on another drive.
 9. Obtain an actual Microsoft Defender verdict. If flagged, stop and investigate the exact family, filename and hash; do not disable security protection to complete the test.
 10. On disposable copies, open Edit interactions from the selected object editor. Change a name in one language and switch languages/interactions/motives/tabs. Verify adult/child/visitor and repeated-queue flags, threshold, attenuation and advertising values survive Apply → Save object → reopen. Keep unsaved parent catalog changes through the popup. Cancel at each level and confirm the disk file remains unchanged. Check the single backup contains the exact original bytes. Verify shared/missing local tables cannot write. Test supported actions in Legacy Collection; enabling an age group does not provide missing animations or script support.

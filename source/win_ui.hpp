@@ -17,6 +17,84 @@ namespace scui {
 inline HINSTANCE instance = nullptr;
 inline HFONT font = nullptr;
 inline HWND mainWindow = nullptr;
+inline HFONT createFont(UINT dpi) {
+    return CreateFontW(-MulDiv(9, int(dpi), 72),
+                       0,
+                       0,
+                       0,
+                       FW_NORMAL,
+                       FALSE,
+                       FALSE,
+                       FALSE,
+                       DEFAULT_CHARSET,
+                       OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS,
+                       CLEARTYPE_QUALITY,
+                       DEFAULT_PITCH,
+                       L"Segoe UI");
+}
+inline HFONT fontForDpi(UINT dpi) noexcept {
+    if (font && dpi == GetDpiForSystem())
+        return font;
+    try {
+        // Keep every assigned font alive while any window may still use it.
+        struct Fonts {
+            std::map<UINT, HFONT> values;
+            ~Fonts() {
+                for (auto [dpi, handle] : values) {
+                    if (handle)
+                        DeleteObject(handle);
+                }
+            }
+        };
+        static Fonts fonts;
+        auto [entry, inserted] = fonts.values.try_emplace(dpi, nullptr);
+        if (inserted)
+            entry->second = createFont(dpi);
+        if (entry->second)
+            return entry->second;
+    } catch (const std::exception&) {
+    }
+    return font ? font : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+}
+inline UINT windowDpi(HWND hwnd) noexcept {
+    UINT dpi = GetDpiForWindow(hwnd);
+    return dpi ? dpi : GetDpiForSystem();
+}
+inline HFONT windowFont(HWND hwnd) noexcept {
+    return fontForDpi(windowDpi(hwnd));
+}
+inline BOOL CALLBACK applyChildFont(HWND child, LPARAM font) {
+    SendMessageW(child, WM_SETFONT, WPARAM(font), FALSE);
+    return TRUE;
+}
+template <WNDPROC Procedure>
+inline LRESULT CALLBACK dpiWindowProcedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
+    if (message != WM_DPICHANGED || !lp)
+        return Procedure(hwnd, message, wp, lp);
+
+    auto bounds = *reinterpret_cast<const RECT*>(lp);
+    RECT before{}, after{};
+    GetClientRect(hwnd, &before);
+    SetWindowPos(hwnd,
+                 nullptr,
+                 bounds.left,
+                 bounds.top,
+                 bounds.right - bounds.left,
+                 bounds.bottom - bounds.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    EnumChildWindows(hwnd, applyChildFont, LPARAM(fontForDpi(HIWORD(wp))));
+    GetClientRect(hwnd, &after);
+    // Moving to the new monitor can leave the client dimensions unchanged.
+    // Ask the existing size handler to lay out at the new scale in that case.
+    if (!IsIconic(hwnd) && before.right == after.right && before.bottom == after.bottom)
+        SendMessageW(hwnd,
+                     WM_SIZE,
+                     IsZoomed(hwnd) ? SIZE_MAXIMIZED : SIZE_RESTORED,
+                     MAKELPARAM(after.right, after.bottom));
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    return 0;
+}
 inline std::wstring wide(const std::string& s, UINT cp = CP_UTF8) {
     if (s.empty())
         return L"";
@@ -116,7 +194,7 @@ inline void error(HWND owner, const std::exception& e) {
     MessageBoxW(owner, message.c_str(), L"The Sims 1 Catalog Curator", MB_OK | MB_ICONERROR);
 }
 inline int scale(HWND hwnd, int v) {
-    return MulDiv(v, int(GetDpiForWindow(hwnd)), 96);
+    return MulDiv(v, int(windowDpi(hwnd)), 96);
 }
 inline RECT windowPlacement(HWND owner, int width, int height) {
     MONITORINFO monitor{};
@@ -145,8 +223,18 @@ inline void place(HWND c, sclayout::Rect r) {
 inline SIZE client(HWND hwnd) {
     RECT r;
     GetClientRect(hwnd, &r);
-    UINT dpi = GetDpiForWindow(hwnd);
+    UINT dpi = windowDpi(hwnd);
     return {MulDiv(r.right, 96, dpi), MulDiv(r.bottom, 96, dpi)};
+}
+inline void layoutNameDialog(HWND caption, HWND input) {
+    if (!input)
+        return;
+    HWND owner = GetParent(input);
+    int width = client(owner).cx;
+    place(caption, 12, 12, width - 24, 20);
+    place(input, 12, 38, width - 24, 27);
+    place(GetDlgItem(owner, IDOK), width - 224, 82, 100, 28);
+    place(GetDlgItem(owner, IDCANCEL), width - 112, 82, 100, 28);
 }
 inline HWND control(
     HWND owner, const wchar_t* cls, const wchar_t* title, int id, DWORD style = 0, DWORD ex = 0) {
@@ -163,7 +251,7 @@ inline HWND control(
                              instance,
                              nullptr);
     sc::require(c != nullptr, "Cannot create an application control");
-    SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
+    SendMessageW(c, WM_SETFONT, (WPARAM)windowFont(owner), TRUE);
     return c;
 }
 inline HWND label(HWND owner, const wchar_t* title, int id = 0) {
@@ -288,7 +376,7 @@ inline LRESULT CALLBACK previewProcedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
                           DIB_RGB_COLORS,
                           SRCCOPY);
         } else if (data) {
-            SelectObject(dc, font);
+            SelectObject(dc, windowFont(hwnd));
             SetBkMode(dc, TRANSPARENT);
             r.left += 8;
             r.right -= 8;
@@ -310,20 +398,21 @@ inline LRESULT CALLBACK badgeProcedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         GetClientRect(hwnd, &r);
         unsigned pack = unsigned(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         const COLORREF colors[] = {RGB(85, 85, 85),
-                                   RGB(0, 120, 45),
+                                   RGB(190, 40, 110),
                                    RGB(140, 0, 160),
                                    RGB(175, 12, 12),
-                                   RGB(150, 110, 0),
+                                   RGB(242, 203, 61),
                                    RGB(40, 40, 180),
                                    RGB(0, 115, 130),
-                                   RGB(115, 65, 15),
-                                   RGB(20, 20, 110)};
+                                   RGB(191, 76, 0),
+                                   RGB(20, 37, 75)};
         HBRUSH brush = CreateSolidBrush(colors[std::min(pack, 8u)]);
         FillRect(dc, &r, brush);
         DeleteObject(brush);
-        SelectObject(dc, font);
+        SelectObject(dc, windowFont(hwnd));
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, RGB(255, 255, 255));
+        constexpr unsigned vacation = 4;
+        SetTextColor(dc, pack == vacation ? RGB(0, 0, 0) : RGB(255, 255, 255));
         r.left += 8;
         r.right -= 8;
         auto title = text(hwnd);

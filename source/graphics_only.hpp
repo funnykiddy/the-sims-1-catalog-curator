@@ -17,11 +17,11 @@ inline bool eligible(const sc::Bytes& bytes) {
 }
 inline std::vector<sc::GraphicState> groups(const sc::Iff& iff) {
     std::vector<sc::GraphicState> out;
-    for (const auto& c : iff.parts)
+    for (const auto& c : iff.resources())
         sc::require(c.type != "OBJD",
                     "Graphics-only viewing is available only when this file has no active object "
                     "definition");
-    for (const auto& c : iff.parts)
+    for (const auto& c : iff.resources())
         if (c.type == "DGRP") {
             sc::readGroup(c.data);
             out.push_back({c.id, c.label.empty() ? "DGRP " + std::to_string(c.id) : c.label});

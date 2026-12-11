@@ -292,7 +292,7 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
 inline std::wstring run(HWND owner, State& s) {
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = procedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

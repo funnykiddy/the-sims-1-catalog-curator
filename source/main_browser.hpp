@@ -242,14 +242,14 @@ inline void showObject(State* s) {
         SetWindowTextW(s->description, wide(e.what()).c_str());
     }
     const wchar_t* packs[] = {L"",
-                              L"Livin’ Large",
+                              L"Livin' Large",
                               L"House Party",
                               L"Hot Date",
                               L"Vacation",
                               L"The Sims Deluxe",
                               L"Unleashed",
                               L"Superstar",
-                              L"Makin’ Magic"};
+                              L"Makin' Magic"};
     unsigned pack = s->doc->expansionCheck();
     std::wstring badge = pack ? std::wstring(L"Expansion check: ") + packs[pack]
                               : L"Expansion requirement: not determined";
@@ -485,26 +485,48 @@ inline void selectAll(State* s, bool enabled) {
     syncSelection(s);
 }
 inline void placeholder(State* s) {
-    if (s->images)
-        ImageList_Destroy(s->images);
     int size = scale(s->hwnd, 64);
-    s->images = ImageList_Create(size, size, ILC_COLOR32 | ILC_MASK, 32, 32);
-    sc::require(s->images != nullptr, "Cannot initialize thumbnail list");
+    auto images = ImageList_Create(size, size, ILC_COLOR32 | ILC_MASK, 32, 32);
+    sc::require(images != nullptr, "Cannot initialize thumbnail list");
     HDC dc = GetDC(s->hwnd), mem = CreateCompatibleDC(dc);
     HBITMAP bmp = CreateCompatibleBitmap(dc, size, size);
     auto old = SelectObject(mem, bmp);
     RECT r{0, 0, size, size};
     FillRect(mem, &r, (HBRUSH)(COLOR_BTNFACE + 1));
     SetBkMode(mem, TRANSPARENT);
-    SelectObject(mem, font);
+    SelectObject(mem, windowFont(s->hwnd));
     DrawTextW(mem, L"?", 1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(mem, old);
     DeleteDC(mem);
     ReleaseDC(s->hwnd, dc);
-    ImageList_Add(s->images, bmp, nullptr);
+    int index = ImageList_Add(images, bmp, nullptr);
     DeleteObject(bmp);
-    ListView_SetImageList(s->list, s->images, LVSIL_NORMAL);
+    if (index < 0) {
+        ImageList_Destroy(images);
+        throw std::runtime_error("Cannot initialize the thumbnail placeholder");
+    }
+    ListView_SetImageList(s->list, images, LVSIL_NORMAL);
+    if (s->images)
+        ImageList_Destroy(s->images);
+    s->images = images;
+    s->thumbnailDpi = windowDpi(s->hwnd);
     ListView_SetIconSpacing(s->list, scale(s->hwnd, 108), scale(s->hwnd, 98));
+}
+inline void resizeThumbnails(State* s) {
+    if (!s->images || s->thumbnailDpi == windowDpi(s->hwnd))
+        return;
+    placeholder(s);
+    for (auto& item : s->items) {
+        item.image = 0;
+        item.processed = false;
+    }
+    LVITEMW image{};
+    image.mask = LVIF_IMAGE;
+    for (int row = 0; row < ListView_GetItemCount(s->list); row++) {
+        image.iItem = row;
+        ListView_SetItem(s->list, &image);
+    }
+    s->pending = 0;
 }
 inline void loadFolder(State* s, const std::wstring& folder, const std::wstring& keep = {}) {
     // Snapshot references before clearing state: Refresh can pass current and
@@ -534,10 +556,11 @@ inline void loadFolder(State* s, const std::wstring& folder, const std::wstring&
     actions(s);
     scanStatus(s);
     try {
+        scfiles::DirectoryGuard guarded(scope);
         auto vault = scbackup::root();
         scbackup::Lock lock(vault);
-        scbackup::collectLegacy(vault, scope);
-        scbackup::cleanup(vault);
+        if (scbackup::collectLegacy(vault, scope))
+            scbackup::cleanup(vault);
     } catch (const std::exception&) {
     }
 }

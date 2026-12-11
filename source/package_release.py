@@ -13,7 +13,7 @@ import subprocess
 import sys
 import zipfile
 
-CONFIG = {".clang-format", ".clang-tidy", ".github/workflows/ci.yml"}
+CONFIG = {".clang-format", ".clang-tidy", ".gitattributes", ".github/workflows/ci.yml"}
 COMPILED = {".exe", ".dll", ".o", ".obj", ".res", ".pdb", ".pyc"}
 ASSETS = {".iff", ".wll", ".flr", ".far", ".zip", ".bmp", ".png", ".webp"}
 

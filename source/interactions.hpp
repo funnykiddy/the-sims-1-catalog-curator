@@ -97,13 +97,20 @@ inline void encodeField(BitOutput& out, uint32_t raw, unsigned width) {
     out.bits(code, 2);
     out.bits(raw, widths[code]);
 }
+enum class ReadMode { Strict, Preview };
 class Table {
     size_t cursor = 0, payloadEnd = 0;
+    bool allowTail = false;
     uint32_t bits(unsigned n) {
+        size_t end = original.size() * 8;
+        unsigned available = unsigned(std::min<size_t>(n, end - std::min(cursor, end)));
+        sc::require(available == n || (allowTail && cursor + n - end <= 7),
+                    "Truncated interaction bit stream");
         uint32_t value = 0;
-        for (unsigned i = 0; i < n; i++)
+        for (unsigned i = 0; i < available; i++)
             value = (value << 1) | bit(original, cursor++);
-        return value;
+        cursor += n - available;
+        return value << (n - available);
     }
     size_t read(unsigned width, Purpose purpose = Purpose::Protected) {
         sc::require(fields.size() < 262144, "Interaction table exceeds the field budget");
@@ -142,7 +149,7 @@ class Table {
     size_t prefix = 0;
     std::vector<Field> fields;
     std::vector<Entry> entries;
-    explicit Table(Bytes bytes) : original(std::move(bytes)) {
+    explicit Table(Bytes bytes, ReadMode mode = ReadMode::Strict) : original(std::move(bytes)) {
         sc::require(original.size() >= 2 && original.size() <= 4 * 1024 * 1024,
                     "Invalid interaction table size");
         sc::Reader r(original);
@@ -178,6 +185,9 @@ class Table {
             e.stringIndex = read(32);
             sc::require(indexes.insert(fields[e.stringIndex].value).second,
                         "Duplicate interaction string indexes are ambiguous");
+            // Only the final encoded entry's scalar values may use virtual
+            // zero bits. Its identity, count, and flags are fully present.
+            allowTail = mode == ReadMode::Preview && encoded && i + 1 == count;
             if (version > 6)
                 e.attenuationCode = read(32, Purpose::AttenuationCode);
             e.attenuationValue = read(32, Purpose::AttenuationValue);
@@ -201,12 +211,16 @@ class Table {
     size_t endBit() const {
         return payloadEnd;
     }
+    bool hasMissingTail() const {
+        return payloadEnd > original.size() * 8;
+    }
     uint32_t value(size_t field, const std::map<size_t, uint32_t>& changes = {}) const {
         sc::require(field < fields.size(), "Invalid interaction field");
         auto i = changes.find(field);
         return i == changes.end() ? fields[field].value : i->second;
     }
     Bytes edited(const std::map<size_t, uint32_t>& changes) const {
+        sc::require(!hasMissingTail(), "An incomplete interaction table is read-only");
         bool changed = false;
         for (const auto& c : changes) {
             sc::require(c.first < fields.size(), "Invalid interaction field");
@@ -312,10 +326,10 @@ class Document {
                 : "The selected object's interaction table is missing or external. Shared game "
                   "menus are not modified.");
     }
-    Document(Bytes bytes, uint16_t selected)
+    Document(Bytes bytes, uint16_t selected, ReadMode mode = ReadMode::Strict)
         : catalog(std::move(bytes)), primary(selected), tableId(catalog.value(selected, 14)),
           tableResource(findTable(catalog, selected)),
-          table(catalog.resources[tableResource].data) {
+          table(catalog.resources[tableResource].data, mode) {
         uint16_t family = catalog.value(primary, 20);
         for (const auto& r : catalog.resources)
             if (r.type() == "OBJD" && r.data.size() >= 24 && r.id() != primary &&

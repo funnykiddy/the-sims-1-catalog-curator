@@ -4,7 +4,6 @@
 #include "main_window.hpp"
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     scfiles::ComSession com;
     try {
         sc::require(SUCCEEDED(com.hr), "Cannot initialize Windows file services");
@@ -13,25 +12,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
                                     ICC_LISTVIEW_CLASSES | ICC_TREEVIEW_CLASSES | ICC_TAB_CLASSES |
                                         ICC_STANDARD_CLASSES | ICC_PROGRESS_CLASS};
         sc::require(InitCommonControlsEx(&common) != 0, "Cannot initialize Windows controls");
-        scui::font = CreateFontW(-MulDiv(9, int(GetDpiForSystem()), 72),
-                                 0,
-                                 0,
-                                 0,
-                                 FW_NORMAL,
-                                 FALSE,
-                                 FALSE,
-                                 FALSE,
-                                 DEFAULT_CHARSET,
-                                 OUT_DEFAULT_PRECIS,
-                                 CLIP_DEFAULT_PRECIS,
-                                 CLEARTYPE_QUALITY,
-                                 DEFAULT_PITCH,
-                                 L"Segoe UI");
+        scui::font = scui::createFont(GetDpiForSystem());
         sc::require(scui::font != nullptr, "Cannot create the UI font");
         scui::registerPreview();
         WNDCLASSEXW c{};
         c.cbSize = sizeof(c);
-        c.lpfnWndProc = app::procedure;
+        c.lpfnWndProc = scui::dpiWindowProcedure<app::procedure>;
         c.hInstance = instance;
         c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
         c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
@@ -61,6 +47,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
                                       instance,
                                       &state);
         sc::require(window != nullptr, "Cannot open the application window");
+        if (GetDpiForWindow(window) != GetDpiForSystem())
+            SetWindowPos(window,
+                         nullptr,
+                         0,
+                         0,
+                         scui::scale(window, 800),
+                         scui::scale(window, 600),
+                         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         scui::mainWindow = window;
         ACCEL keys[] = {{FVIRTKEY | FCONTROL, 'O', app::OpenFolder},
                         {FVIRTKEY | FCONTROL, 'A', app::SelectAllFiles},

@@ -132,7 +132,7 @@ inline void paint(State* s) {
                       SRCCOPY);
     } else {
         RECT r{24, top + 30, full.right - 24, bottom};
-        SelectObject(dc, font);
+        SelectObject(dc, windowFont(s->hwnd));
         SetBkMode(dc, TRANSPARENT);
         DrawTextW(dc, s->message.c_str(), -1, &r, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
     }
@@ -267,7 +267,7 @@ inline HWND
 show(HWND owner, const sc::Bytes& bytes, sccontent::Kind kind, const std::wstring& name) {
     WNDCLASSEXW c{};
     c.cbSize = sizeof(c);
-    c.lpfnWndProc = procedure;
+    c.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     c.hInstance = instance;
     c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     c.lpszClassName = L"CatalogCuratorSurfaceViewer13";

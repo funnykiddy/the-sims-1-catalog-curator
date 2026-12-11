@@ -19,8 +19,31 @@ static_assert(!std::is_move_constructible_v<scviewer::SelectionContext>);
 static scviewer::State* state(HWND window) {
     return reinterpret_cast<scviewer::State*>(GetWindowLongPtrW(window, GWLP_USERDATA));
 }
+static void verifyRecycleResults() {
+    scfiles::checkRecycleResult(S_OK, S_OK, S_OK, FALSE, true);
+    auto failure =
+        [](HRESULT operation, HRESULT item, HRESULT status, BOOL aborted, bool recycled = false) {
+            try {
+                scfiles::checkRecycleResult(operation, item, status, aborted, recycled);
+            } catch (const scfiles::Failure& e) {
+                return e.message;
+            }
+            throw std::logic_error("Expected a Recycle Bin failure");
+        };
+    auto denied = failure(S_OK, COPYENGINE_E_ACCESS_DENIED_SRC, S_OK, TRUE);
+    assert(denied.find(L"Windows denied permission") != std::wstring::npos);
+    assert(denied.find(L"2150039585") != std::wstring::npos);
+    assert(failure(COPYENGINE_E_ACCESS_DENIED_SRC, E_PENDING, S_OK, TRUE) == denied);
+    assert(!failure(S_OK, S_OK, S_OK, TRUE).empty());
+    assert(!failure(S_OK, S_OK, E_FAIL, FALSE).empty());
+    assert(!failure(S_OK, E_PENDING, S_OK, FALSE).empty());
+    assert(failure(S_OK, S_OK, S_OK, FALSE).find(L"did not return a Recycle Bin item") !=
+           std::wstring::npos);
+}
 int wmain() {
     try {
+        verifyRecycleResults();
+        puts("PASS: Recycle Bin access denial and incomplete operation reporting");
         scfiles::ComSession apartment;
         assert(SUCCEEDED(apartment.hr));
         scui::instance = GetModuleHandleW(nullptr);

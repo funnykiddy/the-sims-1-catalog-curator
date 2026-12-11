@@ -8,6 +8,7 @@ namespace sccuratorhelp {
 struct Topic {
     const char *key, *title, *text;
 };
+// clang-format off
 inline const std::vector<Topic> topics = {
     {"start",
      "Getting started",
@@ -69,7 +70,7 @@ The browser preview and Save thumbnail use default state 0 on the lowest drawabl
 4. The review reads file snapshots incrementally. Only listed selected paths are included. It lists unavailable entries and duplicate/occupied move destinations as skips; the app never chooses an automatic rename or overwrites another file. Nothing changes during preparation or review. Close returns without applying.
 5. Review the paths/count, then choose the action and confirm Yes. No is the default. Each ready file is rechecked for changed identity, attributes, size, date and bytes before its operation. A changed focused preview is skipped until you refresh it. Other independent files continue if one fails. This is not an all-or-nothing transaction.
 6. Stop ends remaining work; completed operations stay applied. The final report lists results, failures, recovery paths for moves and unprocessed paths after Stop. Select/copy the report if useful. Uncertain outcomes should be inspected before retrying.
-7. Moves preserve filenames, keep external recovery backups and require a game-loadable destination. Recycling removes WHOLE files, including every object inside, and uses the Recycle Bin without permanent deletion. Read-only actions change attributes only and do not create content backups. Use Manage backups for moved/edited content recovery and the Recycle Bin for recycled files.
+7. Moves preserve filenames and require a game-loadable destination. Recycling applies to whole files on supported fixed local drives. Both operations verify an external backup before proceeding. Use Manage backups to recover moved, edited or recycled files. Read-only actions change attributes only.
 
 Filtering preserves only selections still visible; hidden results are not part of a selected-files batch. Changing folder/mode or Refresh rebuilds selection. Select all while a scan is still running selects currently shown rows, not files discovered afterward. Archive entries support multiple selection for browsing, but preview/extraction uses one focused entry; write batches require standalone files.
 
@@ -173,7 +174,7 @@ Tips: Export is available from every viewer, including rendered FAR entries and 
 3. Adjust access for adults, children or visitors, or allow repeated queuing.
 4. Apply to object editor stages the changes. Save object in the parent editor writes interaction and catalog changes together.
 
-Tips: Cancel in the popup discards that popup's changes. Cancel in the parent editor discards all unsaved changes, including applied interaction edits. Other translations and script references are preserved. Missing/external menus cannot be edited; tables known to be shared with another object family are read-only. Enabling children does not supply missing animations or behavior.)"},
+Tips: Cancel in the popup discards that popup's changes. Cancel in the parent editor discards all unsaved changes, including applied interaction edits. Other translations and script references are preserved. Shared tables and previews with missing bits at the end are read-only. Enabling children does not supply missing animations or behavior.)"},
     {"autonomy",
      "Autonomy and motive scores",
      R"(The Advanced autonomy tab exposes stored interaction advertising settings: autonomy threshold, distance attenuation, Auto first select, motive scores and personality modifiers.
@@ -181,11 +182,11 @@ Tips: Cancel in the popup discards that popup's changes. Cancel in the parent ed
 Select a motive to edit its base and base-plus-variation endpoint. These values advertise appeal to autonomous Sims; they do not set how much an action actually satisfies a need. The threshold is a stored integer, not a percentage. Custom attenuation must be finite and nonnegative.
 
 Tips: Unknown flags and internal motives are preserved. Older tables expose only their stored fields. Existing scripts still govern execution and may reject a visible menu action. Test behavior in the game on copies.)"},
-    {"backups", "Find and restore backups", R"(Manage backups lists recovery copies outside the game folder. Select one to inspect its capture date, original path and size.
+    {"backups", "Find and restore backups", R"(Manage backups lists recovery copies in %LOCALAPPDATA%\The Sims 1 Catalog Curator\Backups. Curator migrates recovery copies from the earlier SimCategorizer backup folder. Select a backup to inspect its capture date, original path and size.
 
 Restore original restores the recorded path after confirmation. An existing IFF is first kept as the latest undo backup. Restore as lets you choose another .iff location. A changed backup or destination aborts the operation for a new review.
 
-Tips: Close the game before restoring. Existing preview backups remain available after the application rename. Open folder shows their storage location. Automatic retention keeps the latest backup per source, expires backups after 30 days and caps stored backup bytes at 256 MB. Backups are recent recovery copies, not permanent archives.)"},
+Tips: Close the game before restoring. Open folder shows the recovery copies. Automatic cleanup keeps the oldest available and newest copy for each path. Up to two intermediate copies are retained for 30 days when space permits. Protected copies can exceed the 256 MB budget.)"},
     {"cleanup", "Delete unwanted backup copies", R"(1. Open Manage backups.
 2. Select rows with Ctrl/Shift, then choose Delete selected. Delete all uses the complete displayed managed listing.
 3. Review the confirmation carefully: backup deletion is permanent.
@@ -195,16 +196,16 @@ Tips: This removes recovery copies, not game IFFs. Stop halts the remaining dele
      "Remove an unwanted IFF",
      R"(Select the IFF and choose Delete IFF. Review its full path and confirm Yes only when you intend to remove that file.
 
-The entire IFF goes to the Windows Recycle Bin, including every object it contains. No is the default. If recycling cannot be confirmed, the application refuses a permanent-delete fallback.
+The operation applies to the entire IFF, including every object in it. No is the default. The app verifies a backup before requesting recycling on a fixed local drive. It reports success when Windows confirms the Recycle Bin item.
 
-Tip: Deleting a primary object row is not supported separately from deleting its containing IFF. Use the Recycle Bin to restore an accidentally removed file.)"},
+Tip: Restore a removed file through the Recycle Bin or Manage backups.)"},
     {"far",
      "Browse FAR archives",
      R"(Choose Open FAR to browse supported uncompressed FAR v1a/v1b entries. You can view rendered objects and export their images.
 
 Archive entries are read-only. The Show list selects objects, walls or floors. Choose Extract file to create a standalone file with its matching .iff, .wll or .flr extension, then edit the extracted copy. Extraction does not overwrite an existing file or change the FAR archive.
 
-Tips: Folder scanning finds standalone IFFs, not the contents of every FAR automatically. FAR v3 and compressed entries are not supported.)"},
+Tips: Folder scanning finds standalone IFFs. FAR entries with mismatched lengths show an error. Browsing and extracting require supported uncompressed v1 entries.)"},
     {"expansion",
      "Expansion indicator",
      R"(The single expansion indicator reports the highest recognizable expansion-pack check detected in the object's scripts.
@@ -228,6 +229,7 @@ Help: type in Find a feature to filter topics. Use the left list to choose a fea
 Viewer canvas: Left/Right rotate; 1/2/3 select zoom; mouse wheel changes zoom; C centers; Esc closes the viewer. Tab moves between ordinary controls where supported.
 
 Tips: Help and About are separate windows. They do not commit changes. The main window remains resizable from its 800 x 600 logical-pixel starting size.)"}};
+// clang-format on
 inline std::string lower(std::string text) {
     for (auto& c : text)
         if (c >= 'A' && c <= 'Z')

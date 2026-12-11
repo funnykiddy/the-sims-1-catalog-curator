@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #pragma once
+#include <tuple>
 #include "id_repair_windows.hpp"
 #include "object_viewer.hpp"
 #include "previews.hpp"
@@ -51,6 +52,7 @@ struct State {
     scidrepair::ReferenceIndex references, applyReferences;
     scidrepairwin::Infos infos, applyInfos;
     std::unique_ptr<scidrepairwin::Audit> audit;
+    std::unique_ptr<scidwin::Reader> suggestionReader;
     std::vector<size_t> groupIndexes, rows, suggestions;
     size_t group = SIZE_MAX, suggestionIndex = 0;
     std::vector<scidrepair::Job> jobs;
@@ -127,22 +129,25 @@ inline void enable(State* s) {
                    s->references.complete ? L"Suggest all repairs…" : L"Check references…");
 }
 inline void refreshGroups(State* s) {
+    std::map<uint32_t, std::pair<size_t, size_t>> counts;
+    for (const auto& c : s->plan.changes) {
+        auto& count = counts[s->scan.rows[c.first].definition.guid];
+        count.first++;
+        count.second += c.second.reviewed;
+    }
+    for (const auto& r : s->plan.removals) {
+        auto& count = counts[r.second.group];
+        count.first++;
+        count.second += r.second.reviewed;
+    }
     bool before = s->loading;
     s->loading = true;
     SendMessageW(s->groups, LB_RESETCONTENT, 0, 0);
     for (size_t g : s->groupIndexes) {
         const auto& group = s->scan.groups[g];
-        size_t pending = 0, reviewed = 0;
-        for (const auto& c : s->plan.changes)
-            if (s->scan.rows[c.first].definition.guid == group.guid) {
-                pending++;
-                reviewed += c.second.reviewed;
-            }
-        for (const auto& r : s->plan.removals)
-            if (r.second.group == group.guid) {
-                pending++;
-                reviewed += r.second.reviewed;
-            }
+        auto count = counts.find(group.guid);
+        size_t pending = count == counts.end() ? 0 : count->second.first;
+        size_t reviewed = count == counts.end() ? 0 : count->second.second;
         std::wstring prefix = s->plan.leave.count(group.guid) ? L"[Leave] "
                               : pending ? (pending == reviewed ? L"[Reviewed] " : L"[Draft] ")
                                         : L"";
@@ -318,7 +323,7 @@ review(HWND owner, const wchar_t* title, const std::string& body, const wchar_t*
     s.accept = accept;
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = reviewProcedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<reviewProcedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
@@ -401,10 +406,12 @@ inline void beginAudit(State* s, bool applying) {
 inline void suggestAll(State* s) {
     sc::require(s->references.complete && !s->stale, "Complete the reference check first");
     s->suggestions.clear();
+    s->suggestionReader.reset();
     s->suggestionIndex = 0;
+    auto touched = s->plan.touchedGroups();
     for (size_t g : s->groupIndexes) {
         const auto& group = s->scan.groups[g];
-        if (s->plan.touched(group.guid) || s->plan.leave.count(group.guid))
+        if (touched.count(group.guid))
             continue;
         auto rows = group.rows;
         rows.erase(std::remove_if(rows.begin(),
@@ -415,8 +422,8 @@ inline void suggestAll(State* s) {
                    rows.end());
         std::sort(rows.begin(), rows.end(), [&](size_t a, size_t b) {
             const auto &x = s->scan.rows[a], &y = s->scan.rows[b];
-            return std::make_pair(s->scan.files[x.file].path, x.definition.resource) <
-                   std::make_pair(s->scan.files[y.file].path, y.definition.resource);
+            return std::tie(s->scan.files[x.file].path, x.definition.resource) <
+                   std::tie(s->scan.files[y.file].path, y.definition.resource);
         });
         for (size_t i = 1; i < rows.size(); i++)
             s->suggestions.push_back(rows[i]);
@@ -427,6 +434,38 @@ inline void suggestAll(State* s) {
         s,
         L"Preparing draft suggestions. The first path/resource keeps its ID; review that choice.");
     enable(s);
+}
+inline void suggestStep(State* s) {
+    size_t row = s->suggestions[s->suggestionIndex];
+    const auto& file = s->scan.files[s->scan.rows[row].file];
+    try {
+        if (!s->suggestionReader) {
+            s->suggestionReader = std::make_unique<scidwin::Reader>(wide(file.path));
+            const auto info = s->infos.find(file.path);
+            sc::require(
+                info != s->infos.end() &&
+                    scidrepairwin::same(info->second.identity, s->suggestionReader->information()),
+                "The file's identity or attributes changed; rescan before repairing");
+        }
+        auto& reader = *s->suggestionReader;
+        reader.step();
+        if (reader.active())
+            return;
+        sc::require(reader.finish() == file.sha256,
+                    "The file changed after scanning. Rescan before repairing.");
+        auto assessment = scidrepair::assess(s->scan, row, reader.bytes, s->references);
+        if (!assessment.allowed)
+            s->blocked[row] = assessment.reason;
+        else {
+            auto next = scidrepair::allocate(s->references, s->plan, scidrepairwin::random);
+            s->plan.change(row, next, assessment, false);
+            s->blocked.erase(row);
+        }
+    } catch (const std::exception& e) {
+        s->blocked[row] = scidwin::failure(e);
+    }
+    s->suggestionReader.reset();
+    s->suggestionIndex++;
 }
 inline void queueChange(State* s, int which, bool reviewed = true) {
     auto& pane = s->panes[which];
@@ -449,6 +488,7 @@ inline void stopWork(State* s) {
         notice(s, L"Stopping after the current file; completed operations remain applied.");
     else {
         s->audit.reset();
+        s->suggestionReader.reset();
         s->work = Work::None;
         notice(s, L"Stopped. Completed draft choices remain; no new IFF changes were applied.");
         refreshGroups(s);
@@ -456,6 +496,7 @@ inline void stopWork(State* s) {
     }
 }
 inline void finishWork(State* s, const std::wstring& message) {
+    s->suggestionReader.reset();
     s->work = Work::None;
     s->processing = false;
     s->stopRequested = false;
@@ -544,22 +585,13 @@ inline void tick(State* s) {
                                    : L"Draft suggestions prepared. Review keep/change choices "
                                      L"before marking them reviewed.");
             } else {
-                size_t row = s->suggestions[s->suggestionIndex++];
-                try {
-                    const auto& r = s->scan.rows[row];
-                    auto bytes = scidrepairwin::load(s->scan, r.file, &s->infos);
-                    auto a = scidrepair::assess(s->scan, row, bytes, s->references);
-                    if (!a.allowed)
-                        s->blocked[row] = a.reason;
-                    else {
-                        auto next =
-                            scidrepair::allocate(s->references, s->plan, scidrepairwin::random);
-                        s->plan.change(row, next, a, false);
-                        s->blocked.erase(row);
-                    }
-                } catch (const std::exception& e) {
-                    s->blocked[row] = scidwin::failure(e);
-                }
+                auto start = GetTickCount64();
+                for (unsigned i = 0; i < 32 && GetTickCount64() - start < 8 && !s->stopRequested &&
+                                     s->suggestionIndex < s->suggestions.size() &&
+                                     s->plan.changes.size() + s->plan.removals.size() <
+                                         scidrepair::Plan::maxActions;
+                     i++)
+                    suggestStep(s);
                 notice(s,
                        L"Preparing suggestions: " + std::to_wstring(s->suggestionIndex) + L" / " +
                            std::to_wstring(s->suggestions.size()) + L" entries. No files changed.");
@@ -776,17 +808,6 @@ inline void command(State* s, int id) {
                     "Review the plan and acknowledge its saved-house and scope limits first");
         auto jobs = scidrepair::jobs(s->plan);
         sc::require(!jobs.empty(), "Mark at least one choice reviewed");
-        auto selected = s->plan;
-        for (auto it = selected.changes.begin(); it != selected.changes.end();)
-            if (!it->second.reviewed)
-                it = selected.changes.erase(it);
-            else
-                ++it;
-        for (auto it = selected.removals.begin(); it != selected.removals.end();)
-            if (!it->second.reviewed)
-                it = selected.removals.erase(it);
-            else
-                ++it;
         std::string body =
             "Apply these reviewed changes to " + std::to_string(jobs.size()) +
             " IFF files?\r\nClose The Sims first. Each original is backed up outside the game "
@@ -794,7 +815,7 @@ inline void command(State* s, int id) {
             "completed files stay changed. Existing houses can reference old IDs and may need "
             "objects replaced. Only the scanned standalone-IFF scope was checked; FAR contents, "
             "omitted/out-of-scope files and computed references remain unverified.\r\n\r\n" +
-            scidrepair::describe(selected);
+            scidrepair::describe(s->plan, true);
         bool allowReadOnly =
             SendMessageW(GetDlgItem(s->hwnd, ReadOnly), BM_GETCHECK, 0, 0) == BST_CHECKED;
         body += "\r\nRead-only repairs allowed: " +
@@ -973,7 +994,7 @@ inline bool show(HWND owner, const scids::Inventory& scan, uint32_t initial = 0)
     s.initial = initial;
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = procedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

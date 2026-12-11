@@ -315,6 +315,7 @@ inline void commit(const scids::Inventory& scan,
     saved.recycled = job.recycle;
     try {
         if (job.recycle) {
+            scfiles::RecycleOperation operation(source);
             {
                 scbackup::Lock lock(vault);
                 saved.backup = scbackup::store(vault, source.path(), before);
@@ -322,7 +323,7 @@ inline void commit(const scids::Inventory& scan,
             }
             source.ensureSame();
             sc::require(source.bytes() == before, "The file changed before recycling");
-            scfiles::recycle(source, owner);
+            operation.run(owner);
             saved.committed = true;
             scfiles::LockedIff kept(keeperPath);
             sc::require(same(keeperInfo, kept.information()),
@@ -376,7 +377,7 @@ inline void undo(Saved& saved, const std::wstring& vault) {
     sc::require(scsha256::digest(original) == saved.beforeHash,
                 "The undo backup differs from the captured original");
     sc::iffLayout(original);
-    scidwin::scope(parent(saved.path));
+    scfiles::DirectoryGuard folder(scfiles::parentDirectory(saved.path));
     try {
         if (saved.recycled) {
             sc::require(

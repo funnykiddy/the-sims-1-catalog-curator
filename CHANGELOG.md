@@ -1,5 +1,26 @@
 # Release history
 
+## v1.0.0-prerelease3 — December 10, 2026
+
+- Confirmed Recycle Bin operations can show the Windows permission prompt for protected
+  folders. If Windows denies access to the file, the result explains why and retains
+  the Windows error code for troubleshooting.
+- Updated the expansion banner palette, including pink for Livin' Large and yellow
+  with black text for Vacation.
+- Preserved the oldest and newest recoverable backups per path. Save and Move
+  prune individual paths between full vault sweeps.
+- Verified a recovery copy before Delete, checked the Recycle Bin result, and
+  unified linked-folder checks for content changes.
+- Added a read-only preview for short trailing bits in encoded interaction tables.
+  FAR entries with mismatched lengths report an error before reading any data.
+- Indexed SPR2 frame ranges, checked sprite packets before allocating images, and
+  reduced repeated validation and copying in guided GUID repair.
+- Pinned LF for the build manifest and enabled Per-Monitor v2 DPI handling.
+- Moved the backup folder under the Catalog Curator name and added migration for
+  earlier recovery copies.
+- Reorganized the README and documented how GUID repair handles recognized
+  script references, using the Woodworking Table as an example.
+
 ## v1.0.0-prerelease2 — December 5, 2026
 
 - Enforced exclusive COM ownership with tested transfer/out-parameter behavior;

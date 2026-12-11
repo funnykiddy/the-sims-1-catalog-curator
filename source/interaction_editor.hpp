@@ -101,7 +101,8 @@ inline HWND name(State* s) {
     return s->general[sclayout::InteractionName];
 }
 inline bool editable(State* s) {
-    return s->doc && !s->doc->shared && s->entry < s->doc->table.entries.size();
+    return s->doc && !s->doc->shared && !s->doc->table.hasMissingTail() &&
+           s->entry < s->doc->table.entries.size();
 }
 inline uint32_t value(State* s, size_t field) {
     return s->doc->table.value(field, s->changes.fields);
@@ -485,7 +486,8 @@ inline void create(State* s) {
     button(hwnd, L"Apply to object editor", Apply, BS_DEFPUSHBUTTON);
     button(hwnd, L"Cancel", Cancel);
     try {
-        s->doc = std::make_unique<scinteract::Document>(s->original, s->primary);
+        s->doc = std::make_unique<scinteract::Document>(
+            s->original, s->primary, scinteract::ReadMode::Preview);
     } catch (const std::exception& e) {
         s->reason = wide(e.what());
     }
@@ -504,7 +506,10 @@ inline void create(State* s) {
         }
         if (!s->doc->table.entries.empty())
             s->entry = 0;
-        if (s->doc->shared)
+        if (s->doc->table.hasMissingTail())
+            s->reason = L"Read-only preview. Missing bits at the end of the interaction table "
+                        L"are shown as zero.";
+        else if (s->doc->shared)
             s->reason = L"This table is shared with another object. Its settings are read-only.";
         else if (s->doc->table.entries.empty())
             s->reason = L"This local interaction table has no entries.";
@@ -677,7 +682,7 @@ inline bool show(HWND owner,
     s.primary = primary;
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = procedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

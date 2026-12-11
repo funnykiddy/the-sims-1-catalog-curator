@@ -6,7 +6,10 @@
 namespace scfar {
 struct Entry {
     std::string name;
-    uint32_t offset = 0, size = 0;
+    uint32_t offset = 0, size = 0, storedSize = 0;
+    bool readable() const {
+        return size == storedSize;
+    }
 };
 inline uint32_t manifestOffset(const sc::Bytes& header, uint64_t fileSize) {
     sc::require(header.size() >= 16 && !memcmp(header.data(), "FAR!byAZ", 8), "Not a FAR archive");
@@ -27,15 +30,17 @@ parse(const sc::Bytes& table, uint64_t fileSize, uint32_t manifest, bool shortNa
     for (uint32_t i = 0; i < count; i++) {
         uint32_t size = r.u32(), stored = r.u32(), offset = r.u32(),
                  length = shortName ? r.u16() : r.u32();
-        (void)stored;
         sc::require(length > 0 && length <= 32767 && r.p + length <= table.size(),
                     "Invalid FAR filename length");
         std::string name((const char*)table.data() + r.p, length);
         r.p += length;
-        sc::require(name.find('\0') == std::string::npos && uint64_t(offset) + size <= manifest &&
-                        offset >= 16 && uint64_t(offset) + size <= fileSize,
+        // Keep unusable entries visible with a specific error. Neither length
+        // is trusted for a data read unless the two fields agree.
+        uint64_t end = uint64_t(offset) + std::min(size, stored);
+        sc::require(name.find('\0') == std::string::npos && offset >= 16 && end <= manifest &&
+                        end <= fileSize,
                     "Invalid FAR entry range");
-        entries.push_back({std::move(name), offset, size});
+        entries.push_back({std::move(name), offset, size, stored});
     }
     // Tail padding is permitted only when zero, so the two name-length layouts
     // cannot be confused by silently ignoring an unparsed second manifest.

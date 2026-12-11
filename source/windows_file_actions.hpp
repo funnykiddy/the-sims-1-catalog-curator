@@ -2,7 +2,9 @@
 #pragma once
 #include <windows.h>
 #include <shobjidl.h>
+#include <sherrors.h>
 #include <shellapi.h>
+#include <memory>
 #include "iff_writer.hpp"
 #include "backup_store.hpp"
 #include "readonly_policy.hpp"
@@ -30,6 +32,9 @@ inline std::wstring basename(const std::wstring& path) {
     auto p = path.find_last_of(L"\\/");
     return p == std::wstring::npos ? path : path.substr(p + 1);
 }
+inline std::wstring parentDirectory(const std::wstring& path) {
+    return path.substr(0, std::max(size_t(3), path.find_last_of(L'\\')));
+}
 inline bool missing(const std::wstring& path) {
     DWORD a = GetFileAttributesW(extended(path).c_str());
     if (a != INVALID_FILE_ATTRIBUTES)
@@ -37,10 +42,10 @@ inline bool missing(const std::wstring& path) {
     DWORD e = GetLastError();
     return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
 }
-inline std::wstring errorCode(const wchar_t* message, DWORD value) {
+inline std::wstring errorCode(const std::wstring& message, DWORD value) {
     wchar_t n[40];
     swprintf(n, 40, L" (Windows code %lu)", value);
-    return std::wstring(message) + n;
+    return message + n;
 }
 class Failure : public std::exception {
   public:
@@ -64,6 +69,44 @@ struct Handle {
     Handle& operator=(const Handle&) = delete;
     Handle(Handle&&) = delete;
     Handle& operator=(Handle&&) = delete;
+};
+/** Hold each parent of a reviewed local path against renames while it is
+ * used for a write. The path must already be absolute and normalized. */
+class DirectoryGuard {
+    std::vector<std::unique_ptr<Handle>> handles;
+
+  public:
+    explicit DirectoryGuard(const std::wstring& path) {
+        sc::require(path.size() >= 3 && path[1] == L':' && path[2] == L'\\',
+                    "Choose an absolute drive path for the folder");
+        size_t end = 3;
+        for (;;) {
+            auto parent = path.substr(0, end);
+            auto h = std::make_unique<Handle>(
+                CreateFileW(extended(parent).c_str(),
+                            FILE_READ_ATTRIBUTES,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            nullptr,
+                            OPEN_EXISTING,
+                            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                            nullptr));
+            BY_HANDLE_FILE_INFORMATION info{};
+            if (h->value == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(h->value, &info)) {
+                DWORD code = GetLastError();
+                throw Failure(errorCode(L"Cannot check the folder " + parent, code));
+            }
+            if (!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+                (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                throw Failure(L"Open the actual folder and try again. The operation cannot use "
+                              L"this linked or invalid folder.\n\n" +
+                              parent);
+            handles.push_back(std::move(h));
+            if (end == path.size())
+                break;
+            auto next = path.find(L'\\', end + 1);
+            end = next == std::wstring::npos ? path.size() : next;
+        }
+    }
 };
 class LockedIff {
     std::wstring filename;
@@ -152,6 +195,7 @@ inline Saved replaceBytes(LockedIff& source,
                           bool confirmedReadOnlyRestore = false,
                           const std::wstring& backupVault = {},
                           std::wstring* createdBackup = nullptr) {
+    DirectoryGuard folder(parentDirectory(source.path()));
     sc::require(updated.size() <= 268435456, "Updated content file is too large");
     scwrite::parse(updated);
     sc::require(source.bytes() == expected,
@@ -288,6 +332,7 @@ class RecycleGuard final : public IFileOperationProgressSink {
 
   public:
     bool refused = false;
+    bool recycled = false;
     HRESULT result = E_PENDING;
     explicit RecycleGuard(LockedIff& file) : source(file) {
     }
@@ -338,8 +383,12 @@ class RecycleGuard final : public IFileOperationProgressSink {
         }
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE PostDeleteItem(DWORD, IShellItem*, HRESULT hr, IShellItem*) override {
+    HRESULT STDMETHODCALLTYPE PostDeleteItem(DWORD,
+                                             IShellItem*,
+                                             HRESULT hr,
+                                             IShellItem* created) override {
         result = hr;
+        recycled = SUCCEEDED(hr) && created;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE PreRenameItem(DWORD, IShellItem*, LPCWSTR) override {
@@ -383,7 +432,50 @@ class RecycleGuard final : public IFileOperationProgressSink {
         return S_OK;
     }
 };
-inline bool recycle(LockedIff& source, HWND owner) {
+inline void
+checkRecycleResult(HRESULT operation, HRESULT item, HRESULT status, BOOL aborted, bool recycled) {
+    // PerformOperations can succeed even if the item failed or the user cancelled.
+    // A missing PostDeleteItem result (E_PENDING) also leaves recycling unverified.
+    HRESULT result = FAILED(operation) ? operation : item;
+    if (SUCCEEDED(operation) && (SUCCEEDED(item) || item == E_PENDING)) {
+        if (FAILED(status))
+            result = status;
+        else if (aborted)
+            result = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+    }
+    if (result == COPYENGINE_E_ACCESS_DENIED_SRC || result == COPYENGINE_E_REQUIRES_ELEVATION ||
+        result == E_ACCESSDENIED)
+        throw Failure(
+            errorCode(L"Windows denied permission to recycle the selected file", DWORD(result)) +
+            L". Check whether File Explorer can move it to the Recycle Bin.");
+    if (FAILED(result))
+        throw Failure(
+            errorCode(L"Windows could not verify the move to the Recycle Bin", DWORD(result)));
+    if (!recycled)
+        throw Failure(L"Windows did not return a Recycle Bin item for the selected file.");
+}
+class RecycleOperation {
+    LockedIff& source;
+    DirectoryGuard folder;
+
+  public:
+    explicit RecycleOperation(LockedIff& file)
+        : source(file), folder(parentDirectory(source.path())) {
+        auto root = source.path().substr(0, 3);
+        sc::require(GetDriveTypeW(root.c_str()) == DRIVE_FIXED,
+                    "Recycling requires a fixed local drive. Use Move to keep files from this "
+                    "location instead.");
+        SHQUERYRBINFO bin{};
+        bin.cbSize = sizeof(bin);
+        HRESULT hr = SHQueryRecycleBinW(root.c_str(), &bin);
+        if (FAILED(hr))
+            throw Failure(errorCode(L"The Recycle Bin is unavailable for " + root, DWORD(hr)));
+        source.ensureSame();
+    }
+    // The caller must hold a verified recovery copy before entering the Shell.
+    void run(HWND owner);
+};
+inline void RecycleOperation::run(HWND owner) {
     source.ensureSame();
     ComSession com;
     sc::require(SUCCEEDED(com.hr) || com.hr == RPC_E_CHANGED_MODE,
@@ -399,9 +491,10 @@ inline bool recycle(LockedIff& source, HWND owner) {
     operation->SetOwnerWindow(owner);
     // Never fall back to DeleteFile or permanent deletion. Recycle-on-delete
     // is required, errors abort, and only this one file is scheduled.
+    // Allow Windows to prompt for permission to recycle from protected folders.
     DWORD flags = FOFX_RECYCLEONDELETE | FOFX_ADDUNDORECORD | FOF_ALLOWUNDO |
-                  FOF_NO_CONNECTED_ELEMENTS | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING |
-                  FOF_NOERRORUI | FOFX_EARLYFAILURE;
+                  FOF_NO_CONNECTED_ELEMENTS | FOF_WANTNUKEWARNING | FOF_NOERRORUI |
+                  FOFX_EARLYFAILURE | FOFX_SHOWELEVATIONPROMPT;
     hr = operation->SetOperationFlags(flags);
     ComPtr<IShellItem> item;
     ComPtr<RecycleGuard> guard;
@@ -418,11 +511,44 @@ inline bool recycle(LockedIff& source, HWND owner) {
     if (guard->refused)
         throw Failure(L"Windows could not confirm a Recycle Bin operation for this exact file. No "
                       L"permanent-delete fallback was requested.");
-    if (FAILED(hr) || FAILED(state) || aborted || FAILED(guard->result)) {
-        throw Failure(errorCode(L"The file was not moved to the Recycle Bin",
-                                DWORD(FAILED(hr) ? hr : ERROR_CANCELLED)));
-    }
+    checkRecycleResult(hr, guard->result, state, aborted, guard->recycled);
     sc::require(missing(source.path()), "Windows did not remove the selected file from its folder");
-    return true;
+}
+inline std::wstring recycleWithBackup(LockedIff& source, HWND owner) {
+    RecycleOperation operation(source);
+    auto vault = scbackup::root();
+    std::wstring backup;
+    std::unique_ptr<Handle> pin;
+    {
+        scbackup::Lock lock(vault);
+        backup = scbackup::store(vault, source.path(), source.bytes());
+        pin = std::make_unique<Handle>(CreateFileW(extended(backup).c_str(),
+                                                   GENERIC_READ,
+                                                   FILE_SHARE_READ,
+                                                   nullptr,
+                                                   OPEN_EXISTING,
+                                                   FILE_FLAG_OPEN_REPARSE_POINT,
+                                                   nullptr));
+    }
+    try {
+        BY_HANDLE_FILE_INFORMATION info{};
+        sc::require(pin->value != INVALID_HANDLE_VALUE &&
+                        GetFileInformationByHandle(pin->value, &info) &&
+                        !(info.dwFileAttributes &
+                          (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)),
+                    "Cannot hold the verified recovery backup open during recycling");
+        operation.run(owner);
+    } catch (const std::exception& e) {
+        auto native = dynamic_cast<const Failure*>(&e);
+        auto message =
+            native ? native->message : std::wstring(e.what(), e.what() + strlen(e.what()));
+        throw Failure(message + L"\n\nRecovery backup: " + backup);
+    }
+    try {
+        scbackup::Lock lock(vault);
+        scbackup::cleanup(vault, backup);
+    } catch (const std::exception&) {
+    }
+    return backup;
 }
 } // namespace scfiles

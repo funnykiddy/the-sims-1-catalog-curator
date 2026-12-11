@@ -23,38 +23,6 @@ inline std::wstring folderPath(const std::wstring& input) {
 inline std::wstring join(const std::wstring& folder, const std::wstring& name) {
     return folder + (folder.back() == L'\\' ? L"" : L"\\") + name;
 }
-class Directories {
-    std::vector<std::unique_ptr<scfiles::Handle>> handles;
-
-  public:
-    explicit Directories(const std::wstring& input) {
-        auto path = folderPath(input);
-        size_t end = 3;
-        for (;;) {
-            auto p = path.substr(0, end);
-            auto h = std::make_unique<scfiles::Handle>(
-                CreateFileW(scfiles::extended(p).c_str(),
-                            FILE_READ_ATTRIBUTES,
-                            FILE_SHARE_READ | FILE_SHARE_WRITE,
-                            nullptr,
-                            OPEN_EXISTING,
-                            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-                            nullptr));
-            BY_HANDLE_FILE_INFORMATION info{};
-            sc::require(h->value != INVALID_HANDLE_VALUE &&
-                            GetFileInformationByHandle(h->value, &info) &&
-                            (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
-                            !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT),
-                        "Folder actions require existing regular folders; linked folders and "
-                        "junctions are not followed");
-            handles.push_back(std::move(h));
-            if (end == path.size())
-                break;
-            auto next = path.find(L'\\', end + 1);
-            end = next == std::wstring::npos ? path.size() : next;
-        }
-    }
-};
 inline scorganize::Review review(scfiles::LockedIff& source, const std::wstring& folder) {
     auto target = join(folderPath(folder), scfiles::basename(source.path()));
     sc::require(_wcsicmp(target.c_str(), source.path().c_str()) != 0,
@@ -105,12 +73,8 @@ move(const scorganize::Review& review, scfiles::LockedIff& file, const std::wstr
                     scfiles::normalize(review.destination) == review.destination &&
                     scfiles::basename(review.destination) == scfiles::basename(review.source),
                 "Review a move that preserves the original filename");
-    auto parent = [](const auto& p) {
-        auto i = p.find_last_of(L'\\');
-        return p.substr(0, i == 2 ? 3 : i);
-    };
-    Directories sourceDirectory(parent(review.source)),
-        destinationDirectory(parent(review.destination));
+    scfiles::DirectoryGuard sourceDirectory(scfiles::parentDirectory(review.source)),
+        destinationDirectory(scfiles::parentDirectory(review.destination));
     auto folder = vault.empty() ? scbackup::root() : vault;
     sc::require(scbackup::directory(folder), "The recovery backup folder is unavailable");
     scbackup::Lock lock(folder);
@@ -136,7 +100,7 @@ inline std::wstring createFolder(const std::wstring& parent, const std::wstring&
                 "Enter a folder name without slashes, reserved Windows names, trailing spaces/dots "
                 "or special characters");
     auto path = folderPath(parent);
-    Directories locked(path);
+    scfiles::DirectoryGuard locked(path);
     auto target = join(path, name);
     if (!CreateDirectoryW(scfiles::extended(target).c_str(), nullptr))
         throw scfiles::Failure(scfiles::errorCode(
@@ -145,7 +109,7 @@ inline std::wstring createFolder(const std::wstring& parent, const std::wstring&
     return target;
 }
 struct NameState {
-    HWND hwnd = nullptr, input = nullptr;
+    HWND hwnd = nullptr, caption = nullptr, input = nullptr;
     std::wstring value;
     bool accepted = false;
 };
@@ -160,15 +124,16 @@ inline LRESULT CALLBACK nameProcedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return DefWindowProcW(hwnd, msg, wp, lp);
     try {
         if (msg == WM_CREATE) {
-            auto l = label(hwnd, L"New folder name");
+            s->caption = label(hwnd, L"New folder name");
             s->input = edit(hwnd, 101);
             limit(s->input, 200);
-            auto ok = button(hwnd, L"Create", IDOK, BS_DEFPUSHBUTTON),
-                 cancel = button(hwnd, L"Cancel", IDCANCEL);
-            place(l, 12, 12, 440, 20);
-            place(s->input, 12, 38, 440, 27);
-            place(ok, 240, 82, 100, 28);
-            place(cancel, 352, 82, 100, 28);
+            button(hwnd, L"Create", IDOK, BS_DEFPUSHBUTTON);
+            button(hwnd, L"Cancel", IDCANCEL);
+            layoutNameDialog(s->caption, s->input);
+            return 0;
+        }
+        if (msg == WM_SIZE) {
+            layoutNameDialog(s->caption, s->input);
             return 0;
         }
         if (msg == WM_COMMAND) {
@@ -201,7 +166,7 @@ inline bool folderName(HWND owner, std::wstring& out) {
     NameState s;
     WNDCLASSEXW c{};
     c.cbSize = sizeof(c);
-    c.lpfnWndProc = nameProcedure;
+    c.lpfnWndProc = scui::dpiWindowProcedure<nameProcedure>;
     c.hInstance = instance;
     c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     c.lpszClassName = L"CatalogCuratorNewFolder13";

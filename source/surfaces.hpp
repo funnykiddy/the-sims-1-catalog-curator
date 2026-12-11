@@ -65,7 +65,7 @@ struct Legacy {
         auto f = frames[index];
         sc::require(f.end - f.begin >= 8, "Truncated SPR# frame header");
         int h = u16(f.begin + 4), w = u16(f.begin + 6);
-        sc::Image out(w, h);
+        sc::imagePixels(w, h);
         auto pal = iff.get("PALT", palette);
         sc::require(pal && pal->size() >= 16, "The wall palette is missing or external");
         sc::Reader pr(*pal);
@@ -73,61 +73,57 @@ struct Legacy {
         sc::require((version == 0 || version == 1) && colors > 0 && colors <= 256 &&
                         pal->size() >= 16 + 3 * colors,
                     "Invalid wall palette");
-        size_t p = f.begin + 8;
-        int y = 0;
-        bool ended = false;
-        auto byte = [&]() {
-            sc::require(p < f.end, "Truncated SPR# pixel packet");
-            return bytes[p++];
-        };
         auto color = [&](uint8_t c) {
             sc::require(c < colors, "Wall palette index is out of range");
             return sc::Pixel{(*pal)[16 + 3 * c], (*pal)[17 + 3 * c], (*pal)[18 + 3 * c], 255};
         };
-        while (p < f.end) {
-            unsigned cmd = byte(), count = byte();
-            if (cmd == 5) {
-                ended = true;
-                break;
-            }
-            if (cmd == 0 || cmd == 16)
-                continue;
-            if (cmd == 9) {
-                sc::require(count <= unsigned(h - y), "SPR# transparent rows exceed the image");
-                y += int(count);
-                continue;
-            }
-            sc::require(cmd == 4 && count >= 2 && y < h, "Invalid SPR# row packet");
-            size_t end = p + count - 2;
-            sc::require(end <= f.end, "SPR# row exceeds the frame");
-            int x = 0;
-            while (p < end) {
-                sc::require(end - p >= 2, "Truncated SPR# pixel command");
-                unsigned op = byte(), n = byte();
-                sc::require(n <= unsigned(w - x), "SPR# pixels exceed the row");
-                if (op == 1) {
-                    x += int(n);
+        auto walk = [&](sc::Image* image) {
+            sc::Reader frame(bytes, f.begin + 8, f.end);
+            int y = 0;
+            while (frame.p < f.end) {
+                unsigned cmd = frame.u8(), count = frame.u8();
+                if (cmd == 5)
+                    return;
+                if (cmd == 0 || cmd == 16)
+                    continue;
+                if (cmd == 9) {
+                    sc::require(count <= unsigned(h - y), "SPR# transparent rows exceed the image");
+                    y += int(count);
                     continue;
                 }
-                if (op == 2) {
-                    sc::require(end - p >= 2, "Truncated SPR# repeated color");
-                    auto c = color(byte());
-                    byte();
-                    for (unsigned i = 0; i < n; i++)
-                        out.px[size_t(y) * w + x++] = c;
-                } else if (op == 3) {
-                    sc::require(n + (n & 1) <= end - p, "Truncated SPR# colors");
-                    for (unsigned i = 0; i < n; i++)
-                        out.px[size_t(y) * w + x++] = color(byte());
-                    if (n & 1)
-                        byte();
-                } else
-                    throw std::runtime_error("Unsupported SPR# pixel command");
+                sc::require(cmd == 4 && count >= 2 && y < h, "Invalid SPR# row packet");
+                size_t end = frame.p + count - 2;
+                sc::require(end <= f.end, "SPR# row exceeds the frame");
+                sc::Reader row(bytes, frame.p, end);
+                int x = 0;
+                while (row.p < end) {
+                    unsigned op = row.u8(), n = row.u8();
+                    sc::require(n <= unsigned(w - x), "SPR# pixels exceed the row");
+                    if (op == 2) {
+                        auto c = color(row.u8());
+                        row.u8();
+                        if (image)
+                            std::fill_n(image->px.begin() + size_t(y) * w + x, n, c);
+                    } else if (op == 3) {
+                        for (unsigned i = 0; i < n; i++) {
+                            auto c = color(row.u8());
+                            if (image)
+                                image->px[size_t(y) * w + x + i] = c;
+                        }
+                        if (n & 1)
+                            row.u8();
+                    } else if (op != 1)
+                        throw std::runtime_error("Unsupported SPR# pixel command");
+                    x += int(n);
+                }
+                frame.p = end;
+                y++;
             }
-            sc::require(p == end, "Invalid SPR# row byte count");
-            y++;
-        }
-        sc::require(ended, "SPR# frame has no end marker");
+            throw std::runtime_error("SPR# frame has no end marker");
+        };
+        walk(nullptr);
+        sc::Image out(w, h);
+        walk(&out);
         return out;
     }
 };

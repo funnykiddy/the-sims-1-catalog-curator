@@ -175,7 +175,10 @@ inline Assessment assess(const scids::Inventory& scan,
     if (d.primary < 0)
         return reject("This part has no unambiguous primary family.");
     auto layout = sc::iffLayout(bytes);
-    size_t found = 0, own = 0;
+    size_t found = 0;
+    auto own = std::count_if(parsed.definitions.begin(),
+                             parsed.definitions.end(),
+                             [&](const auto& definition) { return definition.guid == d.guid; });
     for (const auto& r : layout.chunks) {
         std::string type((const char*)bytes.data() + r.offset, 4);
         size_t start = r.offset + 76;
@@ -192,8 +195,6 @@ inline Assessment assess(const scids::Inventory& scan,
         if (type != "OBJD")
             continue;
         uint16_t rid = sc::Reader(bytes, r.offset + 8).be16();
-        if (r.size >= 108 && u32(bytes, start + 28) == d.guid)
-            own++;
         if (rid == d.resource) {
             if (r.size < 160 || u32(bytes, start + 28) != d.guid ||
                 sc::word(bytes, start + 20) != d.master ||
@@ -268,18 +269,39 @@ struct Plan {
     struct Graph {
         std::set<uint32_t> ids;
         std::map<uint32_t, std::vector<size_t>> rows;
+        std::vector<std::vector<size_t>> fileRows;
     };
     const scids::Inventory* scan = nullptr;
     std::map<size_t, Change> changes;
     std::map<size_t, Removal> removals;
     std::set<uint32_t> leave;
     std::shared_ptr<const Graph> graph;
+
+  private:
+    std::map<uint32_t, size_t> replacements;
+    void eraseChange(size_t row) {
+        auto change = changes.find(row);
+        if (change != changes.end()) {
+            replacements.erase(change->second.next);
+            changes.erase(change);
+        }
+    }
+    bool keepsOriginal(uint32_t id, size_t changing = SIZE_MAX) const {
+        const auto& group = graph->rows.at(id);
+        return std::any_of(group.begin(), group.end(), [&](size_t row) {
+            return row != changing && !changes.count(row) && !removals.count(scan->rows[row].file);
+        });
+    }
+
+  public:
     explicit Plan(const scids::Inventory& value) : scan(&value) {
         auto g = std::make_shared<Graph>();
+        g->fileRows.resize(value.files.size());
         for (size_t i = 0; i < value.rows.size(); i++) {
             auto id = value.rows[i].definition.guid;
             g->ids.insert(id);
             g->rows[id].push_back(i);
+            g->fileRows.at(value.rows[i].file).push_back(i);
         }
         graph = std::move(g);
     }
@@ -292,14 +314,16 @@ struct Plan {
             n += r.second.reviewed;
         return n;
     }
-    bool touched(uint32_t guid) const {
+    std::set<uint32_t> touchedGroups() const {
+        auto groups = leave;
         for (const auto& c : changes)
-            if (scan->rows[c.first].definition.guid == guid)
-                return true;
+            groups.insert(scan->rows[c.first].definition.guid);
         for (const auto& r : removals)
-            if (r.second.group == guid)
-                return true;
-        return false;
+            groups.insert(r.second.group);
+        return groups;
+    }
+    bool usesReplacement(uint32_t id) const {
+        return replacements.count(id) != 0;
     }
     void validate() const {
         sc::require(scan && changes.size() + removals.size() <= maxActions,
@@ -328,31 +352,47 @@ struct Plan {
                         "A kept file cannot also be recycled");
             sc::require(!leave.count(r.group), "This group is marked to remain unchanged");
             active.insert(r.group);
-            for (const auto& row : scan->rows)
-                if (row.file == r.file)
-                    sc::require(!leave.count(row.definition.guid),
-                                "This file also belongs to a group marked to remain unchanged");
+            for (size_t row : graph->fileRows[r.file])
+                sc::require(!leave.count(scan->rows[row].definition.guid),
+                            "This file also belongs to a group marked to remain unchanged");
         }
-        for (uint32_t guid : active) {
-            bool remains = false;
-            auto found = graph->rows.find(guid);
-            if (found != graph->rows.end())
-                for (size_t i : found->second)
-                    if (!changes.count(i) && !removals.count(scan->rows[i].file)) {
-                        remains = true;
-                        break;
-                    }
-            sc::require(remains,
+        for (uint32_t guid : active)
+            sc::require(keepsOriginal(guid),
                         "At least one entry must keep the original ID. Clear the group's choice "
                         "before changing its keeper.");
-        }
     }
     void change(size_t row, uint32_t next, const Assessment& assessment, bool reviewed = true) {
-        Plan candidate = *this;
-        candidate.changes[row] = {row, next, reviewed, assessment};
-        candidate.leave.erase(scan->rows.at(row).definition.guid);
-        candidate.validate();
-        *this = std::move(candidate);
+        sc::require(row < scan->rows.size(), "Invalid repair row");
+        const auto& definition = scan->rows[row];
+        auto previous = changes.find(row);
+        sc::require(previous != changes.end() || changes.size() + removals.size() < maxActions,
+                    "Repair-plan limit reached; apply a smaller batch");
+        sc::require(assessment.allowed && !assessment.offsets.empty(),
+                    "An unsupported repair cannot be queued");
+        sc::require(!removals.count(definition.file),
+                    "A file queued for recycling cannot also change ID");
+        auto sameID = replacements.find(next);
+        sc::require(next && next != 0xffffffff && !graph->ids.count(next) &&
+                        (sameID == replacements.end() || sameID->second == row),
+                    "Replacement IDs must be different and unique");
+        auto id = definition.definition.guid;
+        sc::require(keepsOriginal(id, row),
+                    "At least one entry must keep the original ID. Clear the group's choice "
+                    "before changing its keeper.");
+
+        Change draft{row, next, reviewed, assessment};
+        uint32_t old = previous == changes.end() ? 0 : previous->second.next;
+        auto reserved = replacements.try_emplace(next, row);
+        try {
+            changes.insert_or_assign(row, std::move(draft));
+        } catch (...) {
+            if (reserved.second)
+                replacements.erase(reserved.first);
+            throw;
+        }
+        if (old && old != next)
+            replacements.erase(old);
+        leave.erase(id);
     }
     void remove(size_t row, size_t keeper, bool reviewed = true) {
         sc::require(row < scan->rows.size() && keeper < scan->rows.size() &&
@@ -361,11 +401,8 @@ struct Plan {
         Plan candidate = *this;
         auto file = scan->rows[row].file, keep = scan->rows[keeper].file;
         uint32_t guid = scan->rows[row].definition.guid;
-        for (auto it = candidate.changes.begin(); it != candidate.changes.end();)
-            if (scan->rows[it->first].file == file)
-                it = candidate.changes.erase(it);
-            else
-                ++it;
+        for (size_t row : graph->fileRows[file])
+            candidate.eraseChange(row);
         candidate.removals[file] = {file, keep, guid, reviewed};
         candidate.leave.erase(guid);
         candidate.validate();
@@ -373,11 +410,10 @@ struct Plan {
     }
     void clearGroup(uint32_t guid, bool ignore = false) {
         Plan candidate = *this;
-        for (auto it = candidate.changes.begin(); it != candidate.changes.end();)
-            if (scan->rows[it->first].definition.guid == guid)
-                it = candidate.changes.erase(it);
-            else
-                ++it;
+        auto group = graph->rows.find(guid);
+        if (group != graph->rows.end())
+            for (size_t row : group->second)
+                candidate.eraseChange(row);
         for (auto it = candidate.removals.begin(); it != candidate.removals.end();)
             if (it->second.group == guid)
                 it = candidate.removals.erase(it);
@@ -406,6 +442,7 @@ struct Plan {
     }
     void clear() {
         changes.clear();
+        replacements.clear();
         removals.clear();
         leave.clear();
     }
@@ -414,15 +451,8 @@ inline uint32_t
 allocate(const ReferenceIndex& index, const Plan& plan, const std::function<uint32_t()>& random) {
     for (size_t tries = 0; tries < 4096; tries++) {
         uint32_t value = random();
-        if (!value || value == 0xffffffff || index.used.count(value))
-            continue;
-        bool used = false;
-        for (const auto& c : plan.changes)
-            if (c.second.next == value) {
-                used = true;
-                break;
-            }
-        if (!used)
+        if (value && value != 0xffffffff && !index.used.count(value) &&
+            !plan.usesReplacement(value))
             return value;
     }
     throw std::runtime_error("Could not allocate a new unused ID; try again after rescanning");
@@ -501,7 +531,7 @@ inline std::vector<Job> jobs(const Plan& plan) {
             result.push_back({r.first, true, {}, r.second.keeper});
     return result;
 }
-inline std::string describe(const Plan& plan) {
+inline std::string describe(const Plan& plan, bool reviewedOnly = false) {
     std::string out = "Reviewed ID repair plan\r\nFolder: " + plan.scan->scope + "\r\n" +
                       plan.scan->summary() + "\r\n\r\n";
     out += "Nothing is saved by planning or reviewing. Suggestions choose the first path/resource "
@@ -511,6 +541,8 @@ inline std::string describe(const Plan& plan) {
            "computed references remain unverified. Saved houses are not migrated.\r\n\r\n";
     for (const auto& entry : plan.changes) {
         const auto& c = entry.second;
+        if (reviewedOnly && !c.reviewed)
+            continue;
         const auto& r = plan.scan->rows[c.row];
         out += std::string(c.reviewed ? "[REVIEWED] " : "[DRAFT] ") +
                "New ID: " + scids::hex(r.definition.guid) + " -> " + scids::hex(c.next) + "\r\n" +
@@ -521,6 +553,8 @@ inline std::string describe(const Plan& plan) {
     }
     for (const auto& entry : plan.removals) {
         const auto& r = entry.second;
+        if (reviewedOnly && !r.reviewed)
+            continue;
         out += std::string(r.reviewed ? "[REVIEWED] " : "[DRAFT] ") +
                "Recycle entire IFF: " + plan.scan->files[r.file].path +
                "\r\nKeep file: " + plan.scan->files[r.keeper].path + "\r\n\r\n";

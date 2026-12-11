@@ -274,7 +274,7 @@ show(HWND owner, const std::wstring& path, const sc::Bytes& bytes, sccontent::Ki
     s.wasReadonly = file.readonly();
     WNDCLASSEXW c{};
     c.cbSize = sizeof(c);
-    c.lpfnWndProc = procedure;
+    c.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     c.hInstance = instance;
     c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

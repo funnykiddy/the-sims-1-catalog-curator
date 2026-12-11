@@ -463,7 +463,7 @@ inline bool show(HWND owner, const std::wstring& vault = {}) {
     s.vault = vault.empty() ? scbackup::root() : vault;
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = procedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

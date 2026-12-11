@@ -1,6 +1,6 @@
 # Architecture and ownership
 
-This describes v1.0.0-prerelease2. Earlier release decisions are in
+This describes v1.0.0-prerelease3. Earlier release decisions are in
 [CHANGELOG.md](CHANGELOG.md) and [DESIGN_NOTES.md](DESIGN_NOTES.md).
 
 ## Module boundaries

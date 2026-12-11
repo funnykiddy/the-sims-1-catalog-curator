@@ -85,9 +85,8 @@ inline int direction(int rotation) {
 }
 inline void layout(State* s) {
     bool storeys = s->levels.size() > 1;
-    RECT r;
-    GetClientRect(s->hwnd, &r);
-    auto rectangles = sclayout::viewer(int(r.right), int(r.bottom), storeys);
+    auto size = scui::client(s->hwnd);
+    auto rectangles = sclayout::viewer(size.cx, size.cy, storeys);
     HWND controls[] = {GetDlgItem(s->hwnd, rotateLeft),
                        GetDlgItem(s->hwnd, rotateRight),
                        GetDlgItem(s->hwnd, farZoom),
@@ -108,8 +107,7 @@ inline void layout(State* s) {
             auto box = rectangles[i];
             if (i == sclayout::ViewerState || i == sclayout::ViewerLevel)
                 box.h = 260;
-            SetWindowPos(
-                controls[i], nullptr, box.x, box.y, box.w, box.h, SWP_NOZORDER | SWP_NOACTIVATE);
+            scui::place(controls[i], box);
         }
     ShowWindow(s->levelLabel, storeys ? SW_SHOW : SW_HIDE);
     ShowWindow(s->levelChoice, storeys ? SW_SHOW : SW_HIDE);
@@ -314,17 +312,21 @@ inline void paint(State* s) {
     HBRUSH bg = CreateSolidBrush(RGB(238, 238, 238));
     FillRect(dc, &r, bg);
     DeleteObject(bg);
-    auto box =
-        sclayout::viewer(int(r.right), int(r.bottom), s->levels.size() > 1)[sclayout::ViewerCanvas];
-    RECT viewport{box.x, box.y, box.x + box.w, box.y + box.h};
+    auto size = scui::client(s->hwnd);
+    auto box = sclayout::viewer(size.cx, size.cy, s->levels.size() > 1)[sclayout::ViewerCanvas];
+    RECT viewport{scui::scale(s->hwnd, box.x),
+                  scui::scale(s->hwnd, box.y),
+                  scui::scale(s->hwnd, box.x + box.w),
+                  scui::scale(s->hwnd, box.y + box.h)};
     int saved = SaveDC(dc);
     IntersectClipRect(dc, viewport.left, viewport.top, viewport.right, viewport.bottom);
     if (!s->bitmap.empty()) {
-        int w = viewport.right, h = viewport.bottom - viewport.top,
+        int w = viewport.right - viewport.left, h = viewport.bottom - viewport.top,
             maxX = std::max(0, (s->width - w + 1) / 2), maxY = std::max(0, (s->height - h + 1) / 2);
         s->panX = std::max(-maxX, std::min(s->panX, maxX));
         s->panY = std::max(-maxY, std::min(s->panY, maxY));
-        int x = (w - s->width) / 2 + s->panX, y = viewport.top + (h - s->height) / 2 + s->panY;
+        int x = viewport.left + (w - s->width) / 2 + s->panX,
+            y = viewport.top + (h - s->height) / 2 + s->panY;
         SetDIBitsToDevice(dc,
                           x,
                           y,
@@ -338,12 +340,12 @@ inline void paint(State* s) {
                           (const BITMAPINFO*)(s->bitmap.data() + 14),
                           DIB_RGB_COLORS);
     } else {
-        SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+        SelectObject(dc, scui::windowFont(s->hwnd));
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, RGB(70, 70, 70));
         RECT text = viewport;
-        text.left += 32;
-        text.right -= 32;
+        text.left += scui::scale(s->hwnd, 32);
+        text.right -= scui::scale(s->hwnd, 32);
         text.top += (viewport.bottom - viewport.top) / 3;
         DrawTextW(dc, s->message.c_str(), -1, &text, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
     }
@@ -371,7 +373,7 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_CREATE) {
             auto create = (CREATESTRUCTW*)lp;
             s->module = create->hInstance;
-            HFONT font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+            HFONT font = scui::windowFont(hwnd);
             if (auto start = (Startup*)create->lpCreateParams) {
                 s->selection = start->selection;
                 s->followsSelection = s->selection != nullptr;
@@ -554,8 +556,8 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (msg == WM_GETMINMAXINFO) {
-            RECT r{0, 0, 650, 360};
-            AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, 0);
+            RECT r{0, 0, scui::scale(hwnd, 650), scui::scale(hwnd, 360)};
+            AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, scui::windowDpi(hwnd));
             auto m = (MINMAXINFO*)lp;
             m->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
             return 0;
@@ -648,7 +650,7 @@ inline HWND create(HWND owner, HINSTANCE module, Startup* startup = nullptr) {
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
     cls.style = CS_HREDRAW | CS_VREDRAW;
-    cls.lpfnWndProc = procedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     cls.hInstance = module;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.lpszClassName = L"TheSims1CatalogCuratorViewer16";
@@ -659,8 +661,8 @@ inline HWND create(HWND owner, HINSTANCE module, Startup* startup = nullptr) {
     RECT work{0, 0, 1024, 768};
     if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor))
         work = monitor.rcWork;
-    int w = std::min(820, int(work.right - work.left) - 32),
-        h = std::min(680, int(work.bottom - work.top) - 32);
+    int w = std::min(scui::scale(owner, 820), int(work.right - work.left) - 32),
+        h = std::min(scui::scale(owner, 680), int(work.bottom - work.top) - 32);
     HWND result = CreateWindowExW(0,
                                   cls.lpszClassName,
                                   L"The Sims 1 Catalog Curator - Object viewer",

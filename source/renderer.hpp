@@ -24,11 +24,14 @@ inline void require(bool yes, const char* why) {
 }
 struct Reader {
     const Bytes& b;
-    size_t p;
-    Reader(const Bytes& bytes, size_t pos = 0) : b(bytes), p(pos) {
+    size_t p, end;
+    Reader(const Bytes& bytes, size_t pos = 0) : b(bytes), p(pos), end(bytes.size()) {
+    }
+    Reader(const Bytes& bytes, size_t pos, size_t limit) : b(bytes), p(pos), end(limit) {
+        require(pos <= limit && limit <= bytes.size(), "Invalid resource read range");
     }
     uint8_t u8() {
-        require(p < b.size(), "Truncated resource");
+        require(p < end, "Truncated resource");
         return b[p++];
     }
     uint16_t u16() {
@@ -109,8 +112,17 @@ struct Chunk {
     Bytes data;
     std::string label;
 };
+struct SpriteFrameRange {
+    size_t begin, end;
+};
 struct Iff {
+  private:
     std::vector<Chunk> parts;
+    // An IFF's resource bytes are immutable. Extend each v1001 frame index
+    // on demand, so repeated views reuse the validated prefix of the resource.
+    mutable std::map<uint32_t, std::vector<SpriteFrameRange>> spriteFrames;
+
+  public:
     explicit Iff(const Bytes& file) {
         auto layout = iffLayout(file);
         for (const auto& range : layout.chunks) {
@@ -132,10 +144,30 @@ struct Iff {
                 return &c.data;
         return nullptr;
     }
+    const std::vector<Chunk>& resources() const {
+        return parts;
+    }
+    SpriteFrameRange indexedSpriteFrame(uint32_t id, uint32_t frame, const Bytes& sprite) const {
+        auto& frames = spriteFrames[id];
+        Reader reader(sprite, frames.empty() ? 12 : frames.back().end);
+        while (frames.size() <= frame) {
+            require(reader.u32() == 1001, "Unsupported SPR2 frame version");
+            auto size = reader.u32();
+            require(size <= sprite.size() - reader.p, "Truncated SPR2 frame");
+            frames.push_back({reader.p, reader.p + size});
+            reader.p += size;
+        }
+        return frames[frame];
+    }
 };
 struct Pixel {
     uint8_t r = 0, g = 0, b = 0, a = 0;
 };
+inline constexpr size_t imagePixelBudget = 4096u * 4096u;
+inline size_t imagePixels(int width, int height) {
+    require(width > 0 && height > 0 && width <= 4096 && height <= 4096, "Invalid image dimensions");
+    return size_t(width) * height;
+}
 struct Image {
     int w = 0, h = 0;
     std::vector<Pixel> px;
@@ -143,16 +175,20 @@ struct Image {
     Image() {
     }
     Image(int width, int height) : w(width), h(height) {
-        require(w > 0 && h > 0 && w <= 4096 && h <= 4096, "Invalid image dimensions");
-        px.resize(size_t(w) * h);
-        depth.resize(size_t(w) * h, 1.e9f);
+        auto count = imagePixels(w, h);
+        px.resize(count);
+        depth.resize(count, 1.e9f);
     }
 };
 inline uint16_t word(const Bytes& b, size_t p) {
     Reader r(b, p);
     return r.u16();
 }
-inline Image decodeFrame(const Iff& iff, uint32_t id, uint32_t frame) {
+inline Image decodeFrame(const Iff& iff,
+                         uint32_t id,
+                         uint32_t frame,
+                         size_t pixelBudget = imagePixelBudget,
+                         bool omitTransparent = false) {
     auto sp = iff.get("SPR2", id);
     require(sp, "SPR2 resource missing (SPR# and external resources are not supported yet)");
     Reader r(*sp);
@@ -172,24 +208,19 @@ inline Image decodeFrame(const Iff& iff, uint32_t id, uint32_t frame) {
         palette = r.u32();
         count = r.u32();
         require(count <= 65536 && frame < count, "Invalid SPR2 frame index");
-        for (uint32_t i = 0;; i++) {
-            require(r.u32() == 1001, "Unsupported SPR2 frame version");
-            uint32_t size = r.u32();
-            require(size <= sp->size() - r.p, "Truncated SPR2 frame");
-            if (i == frame) {
-                frameEnd = r.p + size;
-                break;
-            }
-            r.p += size;
-        }
+        auto range = iff.indexedSpriteFrame(id, frame, *sp);
+        r.p = range.begin;
+        frameEnd = range.end;
     } else
         throw std::runtime_error("Unsupported SPR2 version");
-    int w = r.u16(), h = r.u16();
-    uint32_t flags = r.u32();
-    uint16_t framePal = r.u16();
-    r.u16();
-    r.i16();
-    r.i16();
+    Reader header(*sp, r.p, frameEnd);
+    int w = header.u16(), h = header.u16();
+    size_t pixels = imagePixels(w, h);
+    uint32_t flags = header.u32();
+    uint16_t framePal = header.u16();
+    header.u16();
+    header.i16();
+    header.i16();
     if (version == 1001 && framePal != 0 && framePal != 0xa3a3)
         palette = framePal;
     require((flags & 1) != 0, "Sprite has no colour channel");
@@ -200,59 +231,63 @@ inline Image decodeFrame(const Iff& iff, uint32_t id, uint32_t frame) {
     require(paletteVersion == 0 || paletteVersion == 1, "Unsupported palette version");
     uint32_t n = pr.u32();
     require(n > 0 && n <= 256 && pal->size() >= 16 + 3 * n, "Invalid palette");
-    Image out(w, h);
-    int y = 0;
-    bool terminated = false;
-    while (r.p + 2 <= frameEnd) {
-        uint16_t mark = r.u16();
-        int cmd = mark >> 13, number = mark & 8191;
-        if (cmd == 5) {
-            terminated = true;
-            break;
-        }
-        if (cmd == 4) {
-            y += number;
-            require(y <= h, "Sprite row overflow");
-            continue;
-        }
-        require(cmd == 0 && number >= 2 && y < h, "Invalid SPR2 row packet");
-        size_t end = r.p + number - 2;
-        require(end <= frameEnd, "SPR2 row outside frame");
-        int x = 0;
-        while (r.p < end) {
-            uint16_t m = r.u16();
-            int op = m >> 13, c = m & 8191;
-            require(x + c <= w, "Sprite column overflow");
-            if (op == 3) {
-                x += c;
+    auto walk = [&](Image* image) {
+        Reader frameData(*sp, header.p, frameEnd);
+        int y = 0;
+        bool visible = false;
+        while (frameData.p < frameEnd) {
+            uint16_t mark = frameData.u16();
+            int cmd = mark >> 13, number = mark & 8191;
+            if (cmd == 5)
+                return visible;
+            if (cmd == 4) {
+                y += number;
+                require(y <= h, "Sprite row overflow");
                 continue;
             }
-            require(op == 1 || op == 2 || op == 6, "Unsupported SPR2 pixel packet");
-            for (int i = 0; i < c; i++, x++) {
-                uint8_t z = 0, index, alpha = 255;
-                if (op == 1 || op == 2) {
-                    z = r.u8();
-                    index = r.u8();
-                } else
-                    index = r.u8();
-                if (op == 2) {
-                    uint8_t a = r.u8();
-                    require(a <= 31, "Invalid SPR2 alpha");
-                    alpha = uint8_t((a * 255 + 15) / 31);
+            require(cmd == 0 && number >= 2 && y < h, "Invalid SPR2 row packet");
+            size_t end = frameData.p + number - 2;
+            require(end <= frameEnd, "SPR2 row outside frame");
+            Reader row(*sp, frameData.p, end);
+            int x = 0;
+            while (row.p < end) {
+                uint16_t marker = row.u16();
+                int op = marker >> 13, count = marker & 8191;
+                require(x + count <= w, "Sprite column overflow");
+                if (op == 3) {
+                    x += count;
+                    continue;
                 }
-                require(index < n, "Palette index outside range");
-                size_t p = size_t(y) * w + x;
-                out.px[p] = {
-                    (*pal)[16 + 3 * index], (*pal)[17 + 3 * index], (*pal)[18 + 3 * index], alpha};
-                out.depth[p] = (flags & 2) ? z : 0;
+                require(op == 1 || op == 2 || op == 6, "Unsupported SPR2 pixel packet");
+                for (int i = 0; i < count; i++, x++) {
+                    uint8_t z = op == 6 ? 0 : row.u8();
+                    uint8_t index = row.u8(), alpha = op == 2 ? row.u8() : 31;
+                    require(alpha <= 31, "Invalid SPR2 alpha");
+                    require(index < n, "Palette index outside range");
+                    visible |= alpha != 0;
+                    if (image) {
+                        size_t p = size_t(y) * w + x;
+                        image->px[p] = {(*pal)[16 + 3 * index],
+                                        (*pal)[17 + 3 * index],
+                                        (*pal)[18 + 3 * index],
+                                        uint8_t((alpha * 255 + 15) / 31)};
+                        image->depth[p] = (flags & 2) ? z : 0;
+                    }
+                }
+                if ((op == 2 || op == 6) && (count & 1))
+                    row.u8();
             }
-            if ((op == 2 || op == 6) && (c & 1))
-                r.u8();
+            frameData.p = end;
+            y++;
         }
-        require(r.p == end, "Invalid SPR2 row byte count");
-        y++;
-    }
-    require(terminated, "SPR2 frame has no end marker");
+        throw std::runtime_error("SPR2 frame has no end marker");
+    };
+    bool visible = walk(nullptr);
+    if (omitTransparent && !visible)
+        return {};
+    require(pixels <= pixelBudget, "Sprite exceeds the preview pixel budget");
+    Image out(w, h);
+    walk(&out);
     return out;
 }
 struct Sprite {
@@ -321,7 +356,7 @@ struct ObjectPart {
 inline std::vector<ObjectPart> baseParts(const Iff& iff, int selectedId = -1) {
     const Bytes* primary = nullptr;
     unsigned candidates = 0;
-    for (const auto& c : iff.parts)
+    for (const auto& c : iff.resources())
         if (c.type == "OBJD" && c.data.size() >= 24 && (selectedId < 0 || c.id == selectedId)) {
             if (int16_t(word(c.data, 22)) == -1) {
                 primary = &c.data;
@@ -337,7 +372,7 @@ inline std::vector<ObjectPart> baseParts(const Iff& iff, int selectedId = -1) {
     require(primary, "No primary object definition");
     uint16_t master = word(*primary, 20);
     std::vector<ObjectPart> parts;
-    for (const auto& c : iff.parts)
+    for (const auto& c : iff.resources())
         if (c.type == "OBJD" && c.data.size() >= 24) {
             int sub = int16_t(word(c.data, 22));
             if ((master && word(c.data, 20) == master && sub >= 0) ||
@@ -414,10 +449,9 @@ objectParts(const Iff& iff, int selectedId = -1, int graphicState = 0, int level
                     // A declared dynamic range is not itself a reason to reject an
                     // object. Cloned objects often retain transparent placeholder
                     // layers. Their visibility has no effect, so no flags need guessing.
-                    auto image = decodeFrame(iff, sprite.id, sprite.index);
+                    auto image =
+                        decodeFrame(iff, sprite.id, sprite.index, imagePixelBudget - pixels);
                     pixels += image.px.size();
-                    require(pixels <= 16777216,
-                            "Dynamic sprite validation exceeds the preview budget");
                     for (const auto& pixel : image.px)
                         if (pixel.a)
                             throw std::runtime_error(
@@ -448,7 +482,7 @@ inline std::vector<GraphicState> storedStates(const Iff& iff, int selectedId = -
         if (!present)
             continue;
         std::string label;
-        for (const auto& chunk : iff.parts)
+        for (const auto& chunk : iff.resources())
             if (chunk.type == "DGRP" && chunk.id == unsigned(parts[0].graphic) + state) {
                 label = chunk.label;
                 break;
@@ -495,18 +529,11 @@ renderDirection(const Iff& iff, const std::vector<ObjectPart>& parts, int direct
             ty = -part.x;
         }
         for (auto s : it->second) {
-            Image im = decodeFrame(iff, s.id, s.index);
-            bool visible = false;
-            for (auto p : im.px)
-                if (p.a) {
-                    visible = true;
-                    break;
-                }
-            if (!visible)
+            Image im = decodeFrame(iff, s.id, s.index, imagePixelBudget - pixelBudget, true);
+            if (im.px.empty())
                 continue;
             pixelBudget += im.px.size();
-            require(pixelBudget <= 16777216 && placed.size() < 1024,
-                    "Object exceeds preview rendering budget");
+            require(placed.size() < 1024, "Object exceeds preview rendering budget");
             float ox = s.ox / 16.f, oy = s.oy / 16.f;
             if (direction == 4) {
                 float a = ox;

@@ -156,7 +156,7 @@ inline HWND show(HWND owner, bool about = false, const char* key = nullptr) {
     if (!IsWindow(window)) {
         WNDCLASSEXW c{};
         c.cbSize = sizeof(c);
-        c.lpfnWndProc = procedure;
+        c.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
         c.hInstance = instance;
         c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
         c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

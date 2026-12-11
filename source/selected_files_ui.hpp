@@ -196,10 +196,10 @@ inline void applyTick(State* s) {
             complete(
                 s, scattrs::Status::Changed, L"Moved and verified. Recovery backup: " + backup);
         } else if (s->action == Action::Recycle) {
-            scfiles::recycle(file, s->hwnd);
+            auto backup = scfiles::recycleWithBackup(file, s->hwnd);
             complete(s,
                      scattrs::Status::Changed,
-                     L"Moved to the Recycle Bin. Restore through the Recycle Bin if needed.");
+                     L"Moved to the Recycle Bin. Recovery backup: " + backup);
         } else {
             auto result = scattrwin::apply(j.path, s->action == Action::SetReadOnly);
             if (result.status == scattrs::Status::Failed)
@@ -226,8 +226,8 @@ inline void start(State* s) {
                     L"the paths in this review are included. Stop pauses before the next file; "
                     L"completed operations remain applied.";
     if (s->action == Action::Recycle)
-        question +=
-            L"\n\nThis recycles each entire selected file, including all objects it contains.";
+        question += L"\n\nThis recycles each entire selected file, including all objects it "
+                    L"contains. A verified recovery copy is required before recycling.";
     if (s->action == Action::Move)
         question += L"\n\nDestination: " + s->folder +
                     L"\nRecovery backups are stored outside the game directory.";
@@ -370,7 +370,7 @@ inline void prepare(State& s,
     std::map<std::wstring, std::vector<size_t>> targets;
     if (action == Action::Move) {
         s.folder = scorganizewin::folderPath(folder);
-        scorganizewin::Directories checked(s.folder);
+        scfiles::DirectoryGuard checked(s.folder);
     }
     for (auto p : paths) {
         Job j;
@@ -407,7 +407,7 @@ inline bool show(HWND owner,
     prepare(s, paths, action, folder, pinnedPath, pinnedHash);
     WNDCLASSEXW c{};
     c.cbSize = sizeof(c);
-    c.lpfnWndProc = procedure;
+    c.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     c.hInstance = instance;
     c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

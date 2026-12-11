@@ -19,18 +19,7 @@ struct Record {
     scmanage::Stamp identity;
 };
 inline std::wstring sourcePath(const std::wstring& vault, const std::wstring& object) {
-    auto bytes = scbackup::read(vault + L"\\" + object + L"\\original-path.txt", 131072);
-    sc::require(!bytes.empty(), "The original path record is empty");
-    int n = MultiByteToWideChar(
-        CP_UTF8, MB_ERR_INVALID_CHARS, (const char*)bytes.data(), int(bytes.size()), nullptr, 0);
-    sc::require(n > 0, "The original path record is not valid UTF-8");
-    std::wstring path(n, L'\0');
-    MultiByteToWideChar(CP_UTF8,
-                        MB_ERR_INVALID_CHARS,
-                        (const char*)bytes.data(),
-                        int(bytes.size()),
-                        path.data(),
-                        n);
+    auto path = scbackup::recordedSource(vault + L"\\" + object + L"\\original-path.txt");
     auto normalized = scfiles::normalize(path);
     sc::require(!_wcsicmp(path.c_str(), normalized.c_str()) &&
                     scbackup::objectId(normalized) == object,
@@ -174,7 +163,7 @@ inline Inventory inventory(const std::wstring& vault) {
             record.path = vault + L"\\" + object + L"\\" + record.name;
             record.source = source;
             record.sourceError = sourceError;
-            record.captured = wcstoull(record.name.substr(5, 16).c_str(), nullptr, 16);
+            record.captured = scbackup::backupStamp(record.name);
             scbackup::File file(CreateFileW(scbackup::longPath(record.path).c_str(),
                                             FILE_READ_ATTRIBUTES,
                                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -227,10 +216,7 @@ review(const std::wstring& vault, const Record& record, const std::wstring& targ
     return result;
 }
 inline void createIff(const std::wstring& path, const sc::Bytes& bytes) {
-    auto split = path.find_last_of(L'\\');
-    sc::require(split != std::wstring::npos && scbackup::directory(path.substr(0, split)),
-                "The destination folder does not exist or is linked. Use Restore as to choose "
-                "another folder.");
+    scfiles::DirectoryGuard folder(scfiles::parentDirectory(path));
     static unsigned serial = 0;
     wchar_t name[100];
     swprintf(name,

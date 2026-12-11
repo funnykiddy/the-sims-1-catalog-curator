@@ -1,256 +1,476 @@
-# The Sims 1 Catalog Curator v1.0.0-prerelease2
+# The Sims 1 Catalog Curator
 
-An independent Windows x64 application for organizing The Sims 1 objects, walls
-and floors. Project by **funnykiddy**, with **AI-assisted coding using OpenAI
-ChatGPT / Codex**. The inspiration applications and Sims.exe are not build or
-runtime inputs.
+An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
-This maintenance release improves resource ownership, source readability, UI
-module boundaries, developer documentation and repeatable quality checks. Existing
-features, backup locations and custom presets remain compatible. See
-[CHANGELOG.md](CHANGELOG.md) for release history.
+Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
+Version: `v1.0.0-prerelease3` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
-This is an **unsigned prerelease**. Portable tests and cross-compilation do not
-establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep
-Windows Security enabled; leave a detected build blocked for investigation.
+> **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 
-Developer setup and checks: [CONTRIBUTING.md](CONTRIBUTING.md).
-Module/ownership contracts: [ARCHITECTURE.md](ARCHITECTURE.md).
-Performed checks and limits: [VALIDATION.md](VALIDATION.md).
+## Contents
+
+- [Features at a glance](#features-at-a-glance)
+- [What is included](#what-is-included)
+- [Quick start](#quick-start)
+- [What changes your files](#what-changes-your-files)
+- [Browsing objects](#browsing-objects)
+- [Editing an object](#editing-an-object)
+- [Categorization presets](#categorization-presets)
+- [Interactions editor](#interactions-editor)
+- [Object viewer and image export](#object-viewer-and-image-export)
+- [Thumbnails](#thumbnails)
+- [Find object-ID conflicts](#find-object-id-conflicts)
+- [Compare and fix object-ID conflicts](#compare-and-fix-object-id-conflicts)
+- [Backups and recovery](#backups-and-recovery)
+- [Batch read-only attributes](#batch-read-only-attributes)
+- [FAR archives](#far-archives)
+- [Limits](#limits)
+- [Known limitations](#known-limitations)
+- [Troubleshooting](#troubleshooting)
+- [Help and About](#help-and-about)
+- [Build from source](#build-from-source)
+- [Credits, license and references](#credits-license-and-references)
+
+Developer documents: [CONTRIBUTING.md](CONTRIBUTING.md) (setup and checks) · [ARCHITECTURE.md](ARCHITECTURE.md) (module and ownership contracts) · [VALIDATION.md](VALIDATION.md) (checks performed and limits) · [SECURITY.md](SECURITY.md) (architecture and security-testing limits)
+
+## Features at a glance
+
+- Browse standalone IFFs recursively, with filename and folder-path filtering.
+- Edit name, description, price, room/function flags, subcategories, build mode and lot areas, and edit object interactions.
+- Apply optional categorization presets (22 starters plus your own custom recipes).
+- Preview stored SPR2/DGRP graphics at all rotations and zoom levels, and export images as PNG or BMP.
+- Explicitly save generated catalog thumbnails into an IFF.
+- Scan folders for duplicate 32-bit object GUIDs, then compare objects and apply reviewed repairs.
+- Verified external backups, a backup manager and undo for every content change.
+- Read-only browsing of FAR archives, with extraction of standalone IFFs.
+- Built-in searchable help (**F1**).
+
+Browsing, viewing and scanning never modify IFFs. Unrecognized bits and fields are preserved on save.
 
 ## What is included
 
-- `TheSims1CatalogCurator.exe`: independent 64-bit Windows GUI, when using the full preview package.
-- `source/`: complete application source, build script, format tests and MPL-2.0 license.
-- `VALIDATION.md`: checks performed and remaining Windows checks.
-- `SECURITY.md`: architecture and security-testing limits.
+| Item | Description |
+| --- | --- |
+| `TheSims1CatalogCurator.exe` | The independent 64-bit Windows GUI (full preview package only). |
+| `source/` | Complete application source, build script, format tests and MPL-2.0 license. |
+| `VALIDATION.md` | Checks performed and remaining Windows checks. |
+| `SECURITY.md` | Architecture and security-testing limits. |
 
-The separate source-only archive contains no executable, DLL or compiled object file.
+The separate source-only archive contains no executable, DLL or compiled object file. The inspiration applications and `Sims.exe` are not build or runtime inputs.
 
-## Use
+## Quick start
 
-1. Extract the package into a new folder outside the game directory. No installation or administrator privileges are required. Have Windows Security scan the extracted folder before launching the preview.
-2. Open `TheSims1CatalogCurator.exe`, then choose **Open folder**. Select your object folder. **Include subfolders** is checked by default, so selecting FolderA also lists IFFs in FolderA\FolderB\FolderC and other descendants. Uncheck it to limit the view to the selected folder. The filter matches filenames and relative folder paths.
-3. Select an IFF. If it contains multiple primary objects, use the selected-object dropdown to choose one.
-4. Use **Edit object** for name, description, price, disabled state, room and function flags, function subcategories, build mode and the **Lot areas** categories: Downtown, Vacation Island, Old Town, Studio Town and Magic Town. In the lists, click entries to toggle them. No selection means None. **Edit interactions…** opens menu names, availability and autonomy settings for the selected object. Unrecognized bits and fields are preserved.
-5. **Save thumbnail** explicitly writes the generated catalog bitmap into the IFF. Browsing and viewing do not change the IFF. A new bitmap is generated from stored sprites; an embedded image is used as a display fallback when static rendering is unavailable.
-6. **Delete IFF** asks Yes/No, with No as the default, and shows the full path. Yes moves the entire IFF, including every object it contains, to the Windows Recycle Bin. The application refuses a permanent-delete fallback. Close the game while managing its objects.
+1. **Extract** the package into a new folder outside the game directory. No installation or administrator privileges are needed. Have Windows Security scan the folder before launching.
+2. **Open** `TheSims1CatalogCurator.exe` and choose **Open folder**. Select your object folder.
+3. **Select** an IFF. If it contains several primary objects, use the selected-object dropdown.
+4. **Edit** with **Edit object** (catalog data) or **Edit interactions…** (menus and autonomy). Use **Presets…** inside the editor for a starting point.
+5. **Save object** writes the IFF after creating a verified backup. Cancel discards all unsaved changes.
+6. **Optionally** use **Save thumbnail** to embed a generated catalog bitmap. This is always explicit.
 
-The main window starts at **800 × 600** logical pixels and is resizable. At Windows display scaling above 100%, the physical size increases to keep controls readable. The editor starts at 960 × 700, can resize down to 800 × 600, and uses a description box with more than twice the original area at its minimum size.
+The main window starts at 800 × 600 logical pixels and is resizable. Windows and controls follow the display scale when moved between monitors. The editor starts at 960 × 700 and can shrink to 800 × 600.
 
-The indicator reports the highest recognizable expansion-pack check found in the object's scripts. It is evidence of a check, **not proof of the object's minimum expansion requirement**. If none is found, it says the requirement is not determined. The program never executes those scripts.
+## What changes your files
+
+| Action | Writes to the IFF? | Backup created? |
+| --- | --- | --- |
+| Browse, filter, view objects, export images | No | n/a |
+| Scan for ID conflicts, export conflict reports | No (writes only the chosen report file) | n/a |
+| Save object (catalog data, interactions) | Yes | Yes |
+| Save thumbnail | Yes | Yes |
+| Apply reviewed ID repairs | Yes | Yes |
+| Restore a backup | Yes | Yes (current file saved first, as an undo copy) |
+| Clear / set read-only on all IFFs | Windows attribute only | No |
+| Delete IFF | Recycles the file | Yes |
+| Extract IFF from FAR | Creates a new standalone IFF | n/a |
+| Preset management | No (writes the preset library only) | n/a |
+
+Content backups are stored outside the game directory. See [Backups and recovery](#backups-and-recovery).
+
+## Browsing objects
+
+### Folders and recursion
+
+Choose **Open folder**. **Include subfolders** is checked by default, so selecting `FolderA` also lists IFFs in `FolderA\FolderB\FolderC` and other descendants. Uncheck it to limit the view to the selected folder. The filter matches filenames and relative folder paths.
+
+- Results arrive incrementally, so the application stays responsive during a scan. Changing the folder or checkbox cancels the previous scan. **Refresh** rescans the same scope and tries to restore the selection.
+- Each icon shows the filename and its subfolder. Hover for the full path. Selecting an item also shows the path above the object dropdown.
+- Files with the same name in different folders remain separate items. Edits, thumbnail saves and deletion target the selected full path. Objects are never copied into the parent folder.
+- Junctions, reparse points and file/directory symlinks inside the scope are skipped to avoid loops and wandering outside it. To scan a linked location, select it directly with **Open folder**. Unreadable entries are skipped and counted.
+- Folder scans do not extract IFFs from FAR archives. Use **Open FAR** for those.
+- The grid's images are kept in memory for the current folder only; there is no persistent thumbnail cache. **Refresh** rereads the files.
+
+### Expansion-pack indicator
+
+The indicator reports the highest recognizable expansion-pack check found in the object's scripts. It is evidence of a check, **not proof of the object's minimum expansion requirement**. If none is found, it says the requirement is not determined. Scripts are never executed.
+
+### Deleting an IFF
+
+**Delete IFF** asks Yes/No (No is the default) and shows the full path. The app verifies a recovery copy, then asks Windows to recycle the entire file. This requires a supported fixed local drive. The result shows the backup path and confirms the move when Windows returns a Recycle Bin item.
+
+## Editing an object
+
+**Edit object** edits:
+
+- name, description, price and disabled state
+- room and function flags, and function subcategories
+- build mode
+- **Lot areas**: Downtown, Vacation Island, Old Town, Studio Town and Magic Town
+
+In the category lists, click entries to toggle them. No selection means None. Unrecognized bits and fields are preserved, and older objects keep fields they never stored; the app does not add fields absent from an older OBJD resource.
+
+Catalog edits can target a selected primary OBJD without changing other primaries. Shared catalog text is protected.
+
+### Text and languages
+
+- Catalog languages are selectable. Editing one language preserves the others.
+- **Use this name and description for all languages** applies the displayed pair to all existing complete language pairs. Comments and extra strings are preserved.
+- Unsupported characters are rejected instead of silently replaced.
+- Limit: 65,535 encoded bytes per string. Old Pascal-string catalogs keep their 255-byte format limit.
+- Unsupported, missing or shared catalog string tables disable text editing but leave categorization fields available.
+
+### Read-only files
+
+**Read only** controls the IFF's Windows file attribute. If a file is already read-only, uncheck it before saving content changes. Saving a thumbnail also requires a writable file. Protected folders can still deny access; errors are reported rather than bypassed. To change many files at once, see [Batch read-only attributes](#batch-read-only-attributes).
+
+## Categorization presets
+
+Presets are optional starting points for categories. They never change names, descriptions, price, disabled/read-only state, thumbnails or interactions.
+
+### Applying a preset to an object
+
+Open **Edit object → Presets…**. It initially shows **Current values (no preset)** with no groups checked. Selecting a recipe only changes the draft preview.
+
+1. Make any manual adjustments in the object editor first.
+2. Choose a starter or custom recipe, then check only the groups you want to replace. *Function / subfunction* groups the function category and its subcategories together.
+3. Select a group to customize the proposed values on the right. A manual draft edit selects that group. Review Current and Proposed below.
+4. **Use selected groups** returns those values to the object editor. Keep customizing there if desired.
+5. **Save object** writes the IFF through the normal backup and source-change checks.
+
+Closing Presets without using the values leaves the editor unchanged. Unselected groups and unrecognized flags are retained.
+
+The 22 starter recipes cover common room and buy-mode categories. A separate **Clear recognized categories** recipe is available for explicit use. Groups you did not choose start with your current values.
+
+### Managing custom presets
+
+- **Save draft as…** stores the proposed values for the checked groups. **Save current as…** stores the object editor's current values for those groups.
+- **Update custom preset…**, **Rename…** and **Delete…** manage custom recipes. Update and delete require confirmation. Starter recipes are retained; save a custom copy to adapt one.
+- Changes are saved to the preset library immediately. They never write the IFF.
+
+### Preset manager without an object
+
+Choose **Tools → Manage presets…**. No IFF or game folder needs to be selected.
+
+- Select a recipe to see its stored groups and values. Here the checkboxes describe the preset definition and apply nothing to an object.
+- Edit values and use **Save draft as…** to create a custom copy, or use **New blank preset** to start fresh.
+- This manager cannot capture categories from an object, has no *Use selected groups* action, and cannot change IFFs or backups. Apply recipes through **Edit object → Presets…**.
+
+### Preset storage
+
+Custom presets are stored in `%LOCALAPPDATA%\The Sims 1 Catalog Curator\presets.ccp`.
+
+- Opening the window does not create a preset file.
+- Damaged or unsupported libraries are left unchanged. Starter recipes remain usable and custom-library writes are disabled for that window.
+- Concurrent modifications require reopening the window before saving.
+- No recipe becomes a default for another object.
+- The legacy `presets.dat` and the SimOrganizer executable are not required or loaded.
+
+## Interactions editor
+
+Choose **Edit object → Edit interactions…**. The popup lists the selected object's existing local interactions in two tabs.
+
+**Menu and access**
+- Edit a menu name in an existing language. Other translations remain unchanged. A displayed English fallback does not create a missing translation.
+- Enable or disable adults, children and visitors.
+- Allow the same action to be queued repeatedly.
+
+**Advanced autonomy**
+- Change the stored autonomy threshold (a stored integer, not a percentage), the *Auto first select* flag, and the distance-attenuation preset or custom value.
+- Edit advertised motive scores and personality modifiers. These affect an action's appeal to autonomous Sims, not how much it actually satisfies a need. Base + variation is the second advertising endpoint; negative variations are retained.
+- Older tables expose only the fields they actually store.
+
+**Saving.** **Apply to object editor** stages changes in memory only. Click **Save object** in the parent editor to save interaction and catalog edits together, using the usual backup and source-change checks. Cancel in the popup discards changes made since opening it. Cancel in the parent editor discards everything unsaved, including applied interaction edits. **View object…** is also available in the popup.
+
+**What is preserved.** The selected TTAB version and compression, existing action/check script references, interaction indexes, joining IDs, unknown flags, other tables, language comments and opaque trailing bytes.
+
+**Supported formats.** TS1 TTAB versions 4–9 (including version 9 compressed field streams) and existing TTAs name formats 0, -1, -2 and -3.
+
+**Not supported.** Adding, deleting or reordering interactions, and changing behavior scripts.
+
+**When editing is unavailable.**
+- Objects with no supported local interaction table show an explanation. For example, `SmallWoodTable1.iff` has no local table to edit.
+- A table also referenced by another primary object, or by a different physical object family in the same IFF, is shown read-only.
+- Missing or unsupported local name data disables name editing but leaves supported flags available.
+- Shared or external game menus are never modified.
+
+Enabling an age group does not add missing animations or behavior; scripts can still hide or reject the action.
+
+## Object viewer and image export
+
+### Opening a viewer
+
+**View object** on the main screen opens a window that follows the selected object. The same button inside **Edit object** and **Edit interactions** opens an independent viewer owned by that editor. It leaves unsaved edits in place and closes with the editor.
+
+### Controls
+
+| Control | Action |
+| --- | --- |
+| Rotate left / right | Cycle the four stored game directions. Arrow keys work when the canvas has focus. |
+| Far / Medium / Near | Select one of the three stored sprite zoom levels. Keys **1**, **2**, **3** or the mouse wheel also work. |
+| Stored state | Select a complete existing graphic set across all tiles, using its resource labels (the bed fixture exposes made, sleeping, unmade and ready sets). Affects the viewer only. |
+| Drag / Center | Pan a large object. Center resets the pan. |
+| Export image… | Save the current view as PNG or BMP. |
+| Esc | Close the viewer. |
+
+The viewer renders stored SPR2/DGRP graphics. It does not run BHAVs, animate objects or reproduce game lighting. Stored states are capped at 64 common tile indices. **Save thumbnail** in the main window always uses default graphic state 0.
+
+### Exporting an image
+
+Click **Export image…**, choose a filename and either PNG or Windows bitmap. The suggested name includes the object, stored state, zoom and angle. A `.png` or `.bmp` extension you type determines the format.
+
+- **PNG** preserves colours and transparency, including partially transparent pixels. It uses stored DEFLATE blocks to avoid extra codec dependencies, so files can be larger than optimized PNGs.
+- **BMP** is 24-bit, drawn against the viewer's fixed light grey background.
+- Exports contain the whole object at native pixel size. Panning, window size, names, buttons and other window contents do not affect it.
+- The export uses a snapshot of the displayed image, so changing the main-window selection while the save dialog is open cannot replace it.
+- Available from every viewer, including objects browsed in a FAR archive or read-only IFF. It creates only a separate image file and never touches IFFs, thumbnails, editor changes or backups.
+- A view that cannot be rendered (for example an empty rear angle) disables export.
+- Replacing an existing image needs a separate confirmation (No is the default). A temporary image is written, flushed and byte-verified in the destination folder before it is moved into place; changed destinations, read-only files and write failures are reported. Destinations must be on a local drive.
+- Not included: JPEG and other historical ObjectViewer formats, a background-colour picker, and automatic game-folder detection.
+
+## Thumbnails
+
+**Save thumbnail** explicitly writes the generated catalog bitmap into the IFF. Browsing and viewing never change it.
+
+- A new bitmap is generated from stored sprites. An embedded image is used as a display fallback when static rendering is unavailable.
+- Embedding the same generated image repeatedly produces identical IFF bytes.
+- Thumbnail embedding requires exactly one primary object, because overwriting unrelated catalog images would be unsafe. This includes the two supplied multi-tile painting fixtures, which each have one primary and two tile definitions.
+- Multi-tile objects use their assembled visible sections. For example, the supplied `8DSsmldungeonstairs.iff` renders as a complete staircase at Far, Medium and Near zoom, with four rotations and four stored graphic states, and can embed thumbnails into its six catalog BMP resources.
 
 ## Find object-ID conflicts
 
-Choose **Tools → Find object-ID conflicts…**, select a local folder and press **Scan**. **Include subfolders** includes its descendants. The scanner opens standalone IFFs read-only, hashes their complete bytes and indexes every supported OBJD definition, including nonvisual and multi-tile parts. It does not run game scripts. It does not scan inside FAR archives, saved lots or folders outside the chosen scope.
+Choose **Tools → Find object-ID conflicts…**, select a local folder and press **Scan**. **Include subfolders** includes descendants.
 
-The table groups rows by the **32-bit object GUID**, shown as eight hexadecimal digits. This differs from a resource's 16-bit ID, shown separately in the OBJD column. A matching global GUID is a different issue from the ambiguous active-resource error that can prevent safe editing of a single IFF.
+The scanner opens standalone IFFs read-only, hashes their complete bytes and indexes every supported OBJD definition, including nonvisual and multi-tile parts. It does not run game scripts, and does not scan inside FAR archives, saved lots or folders outside the chosen scope.
+
+Rows are grouped by the **32-bit object GUID** (eight hexadecimal digits). This differs from a resource's 16-bit ID, shown separately in the OBJD column. A matching global GUID is a different issue from the ambiguous active-resource error that can prevent safe editing of a single IFF.
+
+### Findings
 
 | Finding | Meaning |
 | --- | --- |
-| Unique in scanned scope | One indexed definition uses this nonzero GUID within this scan. This does not establish uniqueness outside the selected scope. |
+| Unique in scanned scope | One indexed definition uses this nonzero GUID in this scan. This does not establish uniqueness outside the scope. |
 | Identical file copies | The files have equal size and full-file SHA-256 fingerprints. |
-| Potential conflict: different file content | Different IFF content shares a nonzero GUID. Review the paths and source information; intentional replacements may do this. |
-| Potential conflict within one IFF | Multiple definitions inside the same file use the GUID. This is a finding to review, not an automatic repair instruction. |
-| Unassigned ID (zero) | Included in the complete inventory; not treated as a conflict. |
+| Potential conflict: different file content | Different IFF content shares a nonzero GUID. Review paths and source information; intentional replacements may do this. |
+| Potential conflict within one IFF | Multiple definitions in one file use the GUID. Review it; it is not an automatic repair instruction. |
+| Unassigned ID (zero) | Part of the inventory; not treated as a conflict. |
 
-**Show matching IDs only** initially shows potential conflicts and identical-copy groups. Uncheck it to browse all IDs. Search accepts hexadecimal/decimal IDs, object names, resource labels and paths. A matching group retains all its rows for comparison. Select a row for its full path, definition, fingerprint and available thumbnail; **View object** opens the primary family's stored angles and zooms. The existing renderer's limitations still apply. If a source changed after scanning, rescan before viewing it. Long names may be shortened in the inventory; the resource ID and complete path identify the definition.
+### Using the results
 
-**Scan details** lists scope and omissions. **Export CSV** and **Export text** contain all indexed rows and recorded warnings, irrespective of the current search/display filter. CSV is UTF-8 with a byte-order mark; text cells that could start spreadsheet formulas receive a leading apostrophe. Existing report files require confirmation before replacement. Report export writes only the selected report, not IFFs or content backups.
+- **Show matching IDs only** initially shows potential conflicts and identical-copy groups. Uncheck it to browse all IDs.
+- Search accepts hexadecimal or decimal IDs, object names, resource labels and paths. A matching group keeps all its rows for comparison.
+- Select a row for its full path, definition, fingerprint and available thumbnail. **View object** opens the primary family's stored angles and zooms (existing renderer limits apply). If a source changed after scanning, rescan first.
+- Long names may be shortened in the inventory; the resource ID and complete path identify the definition.
+- **Scan details** lists the scope and omissions.
+- **Export CSV** and **Export text** contain all indexed rows and recorded warnings, regardless of the current search or display filter. CSV is UTF-8 with a byte-order mark; text cells that could start spreadsheet formulas get a leading apostrophe. Replacing an existing report needs confirmation. Export writes only the selected report.
+- **Stop scan** keeps completed files and marks results as partial.
+- Skipped items (linked paths and junctions, unreadable files or entries, unsupported versions, truncated definitions) are reported. Up to 2,000 detailed warnings are kept alongside total counts. A finished scan with omissions is not a complete check.
+- Results are snapshots: press **Scan** again after external changes. Choosing another folder or changing the subfolder scope clears the previous results.
 
-**Stop scan** retains completed files and marks results as partial. Limits are 100,000 files/directories, 200,000 indexed definitions, 256 MB per IFF and 128 MB per exported report. Linked paths/junctions, unreadable files/entries, unsupported versions and truncated definitions are skipped and reported; up to 2,000 detailed warnings are retained alongside total counts. A finished scan with omissions is not a complete check. Results are snapshots: press Scan again after external changes. Choosing another folder or changing the subfolder scope clears the previous results.
-
-Scanning and inventory export do not modify IFFs or create content backups. **Compare / fix…** opens a separate, explicitly confirmed repair workflow described below. The program cannot determine which potential conflict is intentional.
+Scanning and exporting never modify IFFs or create content backups. The program cannot determine which potential conflict is intentional. To resolve conflicts, use **Compare / fix…**.
 
 ## Compare and fix object-ID conflicts
 
-After a completed folder scan, choose **Compare / fix…**. The application checks the scanned scope again and indexes direct ID references. Select a group in the left list and choose entries in the **LEFT** and **RIGHT** dropdowns. Larger groups can be compared two entries at a time. The panes show their pictures, names, full paths, file sizes, modified dates, part labels and ID details. **View LEFT/RIGHT object…** opens independent viewers with the existing rotations, zoom levels and stored states. A missing image does not prove an object is defective.
+After a completed scan, choose **Compare / fix…**. The application rechecks the scanned scope and indexes direct ID references.
+
+### Comparing
+
+Select a group in the left list, then choose entries in the **LEFT** and **RIGHT** dropdowns (larger groups are compared two at a time). The panes show pictures, names, full paths, file sizes, modified dates, part labels and ID details. **View LEFT/RIGHT object…** opens independent viewers. A missing image does not prove an object is defective.
+
+### Repair choices
 
 | Choice | Result |
 | --- | --- |
-| **Keep both: new ID for LEFT/RIGHT** | Queue a replacement for that selected definition's conflicting GUID. Recognised local script references are included where ownership is unambiguous. Other IDs, images, categories and data stay unchanged. |
-| **Recycle entire LEFT/RIGHT file** | Queue the whole IFF for removal, including every object/part it contains. Keep the other file. The kept counterpart is revalidated and held against ordinary writes/deletion during recycling. The operation uses the Recycle Bin with no permanent-delete fallback. |
-| **Leave unchanged** | Clear this group's queued choices and leave it unchanged for this review. This creates no persistent ignore rule. |
-| **Suggest all repairs…** | Prepare draft ID changes for otherwise untouched, eligible groups across the complete scanned scope, independent of the scanner search filter. Existing manual choices and Leave unchanged groups are retained. |
+| **Keep both: new ID for LEFT/RIGHT** | Queues a replacement GUID for the selected definition. On apply, Curator updates the definition and any recognised script references it can confidently match to it in the same IFF. Other IDs, images, categories and data are unchanged. |
+| **Recycle entire LEFT/RIGHT file** | Queues the whole IFF for removal, including every object and part it contains. The kept counterpart is revalidated and held against ordinary writes and deletion during recycling. Uses the Recycle Bin with no permanent-delete fallback. |
+| **Leave unchanged** | Clears this group's queued choices for this review. Creates no persistent ignore rule. |
+| **Suggest all repairs…** | Drafts ID changes for untouched, eligible groups across the whole scanned scope, independent of the scanner search filter. Existing manual choices and *Leave unchanged* groups are kept. |
 
-Suggestions keep the **first entry in path/resource order**. That rule does not identify the original, newest or preferable object. Compare the files and review which entry should keep its ID. The plan must retain at least one entry with each ID being repaired, and a kept file cannot also be queued for recycling. Whole-file removal is blocked if the file participates in a group you marked to leave unchanged.
+Example: the Woodworking Table checks the right-hand tile's ID before offering **Make Gnome**. **Keep both** updates the tile's ID and that check together. Ambiguous or unrecognised references are flagged for review.
 
-**Mark group reviewed** approves that group's queued choices. **Review plan…** lists every target, old/new ID, included local-reference changes and full file path; its optional button marks all listed choices reviewed. Draft choices are excluded from Apply. **Clear plan** or closing the comparison window discards unapplied choices without writing IFFs. **Export plan…** saves the plan, blocked-case reasons, operation results and backup paths as text.
+**About suggestions.** Suggestions keep the *first entry in path/resource order*. That rule does not identify the original, newest or preferable object, so compare the files yourself. The plan must keep at least one entry for each ID being repaired, and a kept file cannot also be queued for recycling. Whole-file removal is blocked if the file takes part in a group marked *Leave unchanged*.
 
-To apply:
+### Reviewing a plan
 
-1. Close The Sims. If objects are already placed in houses, preserve a copy of the relevant neighbourhood before testing.
-2. If required, explicitly allow read-only repairs; the read-only setting is preserved after ID changes. Ordinary folder/file permissions still apply.
-3. Read the acknowledgement and choose **Apply reviewed repairs…**. A final scrolling review lists the reviewed changes to be applied. Cancel leaves files unchanged.
-4. Confirmation starts a fresh scope, fingerprint, identity, attribute and reference check. Added, removed or changed files or newly occupied replacement IDs abort the batch for review before writes.
-5. Each affected IFF is saved once with a verified external recovery copy. **Stop** ends remaining work; completed files stay changed. A batch is a series of individually protected file operations, not an all-or-nothing transaction.
-6. Test both objects in a disposable lot or copied neighbourhood, including saving/reopening that test lot. Close the comparison window to rescan the scanner and main browser.
+- **Mark group reviewed** approves that group's queued choices.
+- **Review plan…** lists every target, old/new ID, included local-reference changes and full file path. Its optional button marks all listed choices reviewed. Draft choices are excluded from Apply.
+- **Clear plan** or closing the comparison window discards unapplied choices without writing IFFs.
+- **Export plan…** saves the plan, blocked-case reasons, operation results and backup paths as text.
 
-**Undo this batch…** restores available originals captured by this comparison session. It refuses repaired files changed externally and refuses to overwrite a file that appeared at a recycled path. A repaired file's current contents are backed up before undo; undo of a recycled path recreates the original IFF from its recovery copy. Originals used for session undo are held against retention cleanup while this window is open. Manage backups temporarily releases that protection for explicit management and reacquires available unchanged originals afterward. Closing the comparison window ends session undo protection and normal retention applies. Use **Manage backups…** for later restores and cleanup; these are recent recovery copies, not permanent archives.
+### Applying repairs
 
-Supported automatic reassignment is limited to ordinary, portal/build and food object definitions with an unambiguous primary family. The reference check scans non-graphic resource data for matching literal IDs. Standard BHAV versions 0x8000–0x8002 are checked for documented literal-GUID operands in **Test Object Type**, **Create Object Instance**, and **Set To Next** object/neighbor-of-type searches. A file with one definition owning an ID is treated as the owner of its recognised local script references; those references change with that definition. Other files owning their own single copy retain their own references. References from files with no unambiguous owner, uncertain matches, unsupported script formats, characters/controllers/internal types and saved-lot IFFs are flagged for specialist review rather than guessed at. Saved-house reference matches warn about placed objects; no house data is rewritten.
+1. Close The Sims. If objects are already placed in houses, keep a copy of the relevant neighbourhood before testing.
+2. If required, explicitly allow read-only repairs. The read-only setting is preserved after ID changes; ordinary folder and file permissions still apply.
+3. Read the acknowledgement and choose **Apply reviewed repairs…**. A final scrolling review lists the changes. Cancel leaves files unchanged.
+4. Confirmation starts a fresh scope, fingerprint, identity, attribute and reference check. Added, removed or changed files, or newly occupied replacement IDs, abort the batch for review before any writes.
+5. Each affected IFF is saved once with a verified external recovery copy. **Stop** ends remaining work; completed files stay changed. A batch is a series of individually protected file operations, **not an all-or-nothing transaction**.
+6. Test both objects in a disposable lot or copied neighbourhood, including saving and reopening that lot. Close the comparison window to rescan the scanner and main browser.
 
-A replacement ID is generated from a Windows GUID and checked against scanned definitions, recognised reference IDs and pending replacements. This is **uniqueness within the checked scope**, not a claim about every game object. FAR contents, unreadable/omitted files, out-of-scope files and computed or unsupported references remain unverified. Intentional overrides can require their original IDs. Existing houses can retain old part IDs even when the main object ID is unchanged; placed objects may need removal/re-placement. This feature does not migrate saved houses or guarantee game behavior.
+### Undoing a batch
 
-The existing scan/file-size limits remain. Additional limits are 4,096 queued choices, 200,000 direct reference matches, 2,000,000 reserved IDs, 64 MB of non-graphic resource data per checked IFF and 16 MB of displayed plan text. Source IFFs remain unchanged until explicit final confirmation. No game executable, behavior script or inspiration application is executed.
+**Undo this batch…** restores available originals captured by this comparison session.
 
-## Manage presets without an object
+- It refuses repaired files changed externally, and refuses to overwrite a file that appeared at a recycled path.
+- A repaired file's current contents are backed up before undo. Undoing a recycled path recreates the original IFF from its recovery copy.
+- Originals used for session undo are held against retention cleanup while the window is open. **Manage backups…** temporarily releases that protection and reacquires available unchanged originals afterward. Closing the comparison window ends session protection, and normal retention applies.
+- For later restores and cleanup, use [Manage backups…](#backup-manager). These are recent recovery copies, not permanent archives.
 
-Choose **Tools → Manage presets…** from the main window. No IFF or game folder needs to be selected.
+### What can be repaired automatically
 
-- Select a saved recipe to see its stored groups and values. Here the checkboxes describe the preset definition; they do not apply anything to an object.
-- Edit values and use **Save draft as…** to create a custom copy. Select the groups you want that recipe to store.
-- **New blank preset** resets the draft. Choose groups and values, then save it under a name.
-- **Update custom preset…**, **Rename…** and **Delete…** manage custom recipes. Starter recipes remain available. Custom-library changes use the same verified storage and conflict checks as the editor.
-- This manager has no Use selected groups action, cannot capture categories from an object, and cannot change IFFs or backups. Apply recipes through **Edit object → Presets…**, where the before/after preview and explicit **Save object** step remain.
+Automatic reassignment is limited to ordinary, portal/build and food object definitions with an unambiguous primary family.
 
-## Optional categorization presets
+- The reference check scans non-graphic resource data for matching literal IDs.
+- Standard BHAV versions 0x8000–0x8002 are checked for documented literal-GUID operands in **Test Object Type**, **Create Object Instance** and **Set To Next** object/neighbor-of-type searches.
+- A file whose single definition owns an ID is treated as the owner of its recognised local script references, and those change with the definition. Other files owning their own single copy keep their own references.
+- Flagged for specialist review rather than guessed at: references from files with no unambiguous owner, uncertain matches, unsupported script formats, characters, controllers, internal types and saved-lot IFFs.
+- Saved-house reference matches warn about placed objects. No house data is rewritten.
 
-Open **Edit object → Presets…** when you want a starting point. The window initially shows **Current values (no preset)**, with no category groups checked. Selecting a recipe changes its draft preview only. It does not change the object editor or the IFF.
+### Replacement ID guarantees
 
-1. Make any manual adjustments in the object editor before opening Presets.
-2. Choose a starter or custom recipe, then select only the groups you want to replace. Function / subfunction groups the function category and its subcategories together.
-3. Select a group to customize the proposed values on the right. A manual draft edit explicitly selects that group. Review Current and Proposed below.
-4. **Use selected groups** returns those values to the object editor. Keep customizing there if desired.
-5. **Save object** writes the IFF through the normal backup and source-change checks. Closing Presets without using the values leaves the object editor unchanged; cancelling the object editor discards all unsaved IFF edits.
+A replacement ID is generated from a Windows GUID and checked against scanned definitions, recognised reference IDs and pending replacements. This is **uniqueness within the checked scope**, not a claim about every game object.
 
-Unselected groups and unrecognized flags are retained. Presets do not change names, descriptions, price, disabled/read-only state, thumbnails or interactions. Older objects retain their missing fields. The 22 starter recipes cover common room/buy-mode categories; a separate Clear recognized categories recipe is available for explicit use. Other draft groups start with your current values, so you can customize and include them deliberately.
+- Unverified: FAR contents, unreadable or omitted files, out-of-scope files, and computed or unsupported references.
+- Intentional overrides can require their original IDs.
+- Existing houses can retain old part IDs even when the main object ID is unchanged, so placed objects may need removal and re-placement.
+- Saved houses are not migrated and game behavior is not guaranteed.
 
-**Save draft as…** captures the proposed values for the checked groups. **Save current as…** captures the object editor's current values for those groups. **Update custom preset…**, **Rename…** and **Delete…** manage custom recipes; starter recipes are retained and can be adapted by saving a custom copy. Update/delete require confirmation. Preset management saves the separate preset library immediately; it does not write the IFF.
+Source IFFs remain unchanged until the explicit final confirmation. No game executable, behavior script or inspiration application is executed.
 
-Custom presets are stored in `%LOCALAPPDATA%\The Sims 1 Catalog Curator\presets.ccp`. Opening the window does not create a preset file. Damaged or unsupported custom libraries are left unchanged; starter recipes remain usable and custom-library writes are disabled for that window. Concurrent modifications require reopening the window before saving. No saved recipe becomes a default for another object. The legacy `presets.dat` and SimOrganizer executable are not required or loaded.
+## Backups and recovery
 
-## Help and About
-
-Choose **Help → Help / Documentation** or press **F1**. Search by feature or task, select a topic in the scrollable left list, and read its instructions/tips on the right. The instructions wrap and scroll; normal Windows selection/copy controls work. Help can remain open while you work and never commits edits. **Preset help** opens the matching topic from the preset window. Editor/interaction F1 help targets their relevant topic where Windows routes WM_HELP.
-
-**About** is a separate window with the application name, version, last-updated date, Windows x64 target, AI-assisted coding acknowledgement, inspiration credits, license information, independence statement and preview-testing limits. See `ACKNOWLEDGEMENTS.md` for the full credits and `DESIGN_NOTES.md` for the researched design rationale.
-
-## Interactions editor 
-
-Choose **Edit object → Edit interactions…**. The popup lists the selected object's existing local interactions and has two tabs:
-
-- **Menu and access:** edit a menu name in an existing language; enable or disable adults, children and visitors; allow the same action to be queued repeatedly. Other translations remain unchanged. A displayed English fallback does not create a missing translation.
-- **Advanced autonomy:** change the stored autonomy threshold, Auto first select flag, distance attenuation preset/custom value, and advertised motive scores/personality modifiers. Advertised motives affect an action's appeal to autonomous Sims; they do not change how much the action actually satisfies a need. The threshold is a stored integer, not a percentage. Base + variation is the second advertising endpoint; negative variations are retained. Older tables expose only fields they actually store.
-
-**Apply to object editor** stages the changes in memory. It does not write the file. Click **Save object** in the parent editor to save interaction and catalog edits together, using the usual external backup and read-only/source-change checks. Cancel in the interactions popup discards changes made since opening it; Cancel in the parent editor discards all unsaved changes, including applied interaction edits. **View object…** is also available inside the interaction popup.
-
-The editor preserves the selected TTAB version/compression, existing action/check script references, interaction indexes, joining IDs, unknown flags, other tables, language comments and opaque trailing bytes. It supports TS1 TTAB versions 4–9, including version 9 compressed field streams, and existing TTAs name formats 0, -1, -2 and -3. It does not add/delete/reorder interactions or change behavior scripts.
-
-Objects with no supported local interaction table show an explanation. For example, `SmallWoodTable1.iff` has no local table to edit. A table also referenced by another primary object or a different physical object family in the same IFF is shown read-only. Missing/unsupported local name data disables name editing while leaving supported flags available. Shared or external game menus are not modified.
-
-Enabling an age group does not add missing animations or behavior; scripts can still hide or reject the action. Game behavior and the new popup still need Windows/in-game verification. Use disposable copies for initial testing.
-
-## Multi-tile stairs 
-
-The supplied `8DSsmldungeonstairs.iff` now renders as a complete staircase at Far, Medium and Near zoom, with four rotations and four stored graphic states. Generated thumbnails use the assembled visible sections. **Save thumbnail** can embed them into its six catalog BMP resources; browsing and viewing leave the file untouched.
-
-This object contains four visible stair sections and five nonvisual landing pads/upper stubs. The renderer now excludes multi-tile child entries only when they declare graphic ID zero, zero graphic states and no dynamic layers, and no local DGRP 0 exists. It retains those entries unchanged in the IFF. An actual DGRP 0 still draws, and missing declared graphics or visible dynamic layers remain unsupported. This fix is verified for the supplied staircase; other stairs with different graphics or initialization needs may still need additional support.
-
-## Recursive folders
-
-The folder tree changes the scope being listed. With Include subfolders checked, selecting a folder lists its own standalone IFFs and those below it. Results arrive incrementally, so the application can process input between scan batches. Changing the folder or checkbox cancels the previous scan. Refresh rescans the same scope and attempts to restore the selected file.
-
-Each icon shows the filename and its subfolder where applicable. Hover to see the complete source path; selection also shows that path above the object dropdown. Files with the same name in different folders remain separate items. Edits, thumbnail saves and deletion target the selected full path. Objects are not copied into the parent folder.
-
-Windows junctions/reparse points and file/directory symlinks inside the selected scope are skipped to avoid loops and wandering outside it. Select a linked folder directly with Open folder if you intend to scan that location. Unreadable entries are skipped and counted. The scanner reports if its 100,000-file or 100,000-directory limit is reached. It does not extract IFFs from FAR archives during a folder scan; use Open FAR for those.
-
-## Object viewer
-
-**View object** on the main screen opens a separate window that follows the selected object. The same button inside **Edit object** and **Edit interactions** opens an independent viewer owned by that editor. It leaves unsaved edits in place and closes with the editor. The viewers offer:
-
-- Rotate left/right for the four stored game directions. Arrow keys work when the viewer canvas has focus.
-- Far, Medium and Near select the three actual stored sprite zoom levels; keys 1, 2 and 3 or the mouse wheel also select them.
-- **Stored state** selects a complete existing graphic set across the object’s tiles, using its resource labels. The bed fixture exposes made, sleeping, unmade and ready sets. This changes the viewer only. Save thumbnail in the main window always uses default graphic state 0.
-- Drag to pan a large object. Center resets the pan. Esc closes the viewer.
-- **Export image…** saves the current object view as a separate PNG or BMP. It is available in every object viewer.
-
-This renders stored SPR2/DGRP graphics. It does not run BHAVs, animate objects, or reproduce game lighting. Version 1.2 accepts a declared dynamic range when its referenced frames are verified completely transparent, or when the selected graphic set does not reference that range. Visibility flags cannot affect an empty layer. The supplied bed has three such placeholder sprites, each with twelve empty frames, and can now be previewed and have its catalog thumbnails saved.
-
-States containing **visible** dynamic layers still require initialization support and are refused automatically. The check covers all stored directions and zooms for the selected state; a truncated or malformed frame is never accepted as proof of transparency. Missing/external graphics can also prevent rendering. Some wall objects have empty rear views; those views remain empty. Stored states are capped at 64 common tile indices and are not a running game simulation. See `DYNAMIC_RENDERING.md` for the inspected bed and remaining work.
-
-## Image export
-
-Open **View object**, choose the angle, Far/Medium/Near zoom and any stored state, then click **Export image…**. Choose a filename and either PNG or Windows bitmap in the save dialog. The suggested name includes the object, stored state, zoom and angle. If you type a `.png` or `.bmp` extension yourself, it determines the output format.
-
-- **PNG** preserves the rendered colours and transparency, including partially transparent pixels.
-- **BMP** saves a 24-bit image against the same fixed light grey background used by the viewer.
-
-Exports contain the complete object at its native pixel dimensions. Panning, window size and cropping by the viewer window do not change the exported image. Names, buttons and other window contents are excluded. Export uses a snapshot of the displayed image, so a main-window selection change while the save dialog is open cannot replace the pending image.
-
-Image export is available from the main viewer and the viewers opened from Edit object or Edit interactions, including supported objects being browsed in a FAR archive or read-only IFF. It creates a separate image file and does not modify the IFF, thumbnail resources, editor changes or backup storage. A view that cannot be rendered, including an empty rear angle, disables export; choose a visible angle/state first.
-
-Existing images require a separate replacement confirmation, with No as the default. Cancel makes no export. A temporary image is written, flushed and byte-verified in the destination folder before it is moved into place. Changed destinations, read-only files and write failures are reported. Successful exports remove the temporary file. Image locations currently require a local drive.
-
-PNG output is lossless and uses stored DEFLATE blocks to keep the build independent of additional codecs. Files can be larger than compression-optimized PNGs. JPEG and the other historical ObjectViewer export formats are not included in this version. There is no background-colour picker or automatic game-folder detection.
-
-## Text and read-only files
-
-Catalog languages are selectable in the editor. Editing one language preserves the others. **Use this name and description for all languages** is a separate checkbox; checking it applies the currently displayed pair to all existing complete language pairs. Comments and extra strings are preserved. Unsupported characters are rejected instead of silently replaced.
-
-The text limit is 65,535 encoded bytes per string; old Pascal-string catalogs retain their 255-byte format limit. Unsupported, missing or shared catalog string tables disable text editing while leaving supported categorization fields available. The application does not add fields absent from an older OBJD resource.
-
-**Read only** controls the IFF's Windows file attribute. If a file is already read-only, uncheck it before saving content changes. Saving a thumbnail requires a writable file. Protected folders can still deny access; errors are reported instead of bypassing permissions.
-
-## Batch read-only attributes
-
-After choosing a folder and letting its scan finish, use **Tools → Clear read-only on all IFFs…** to make its objects writable, or **Tools → Set all IFFs read-only…** to mark them read-only again.
-
-The action follows **Include subfolders**. With it checked, the scope includes every discovered standalone IFF below the chosen folder; unchecked limits it to that folder's own files. The name/path filter does not reduce the batch. The confirmation shows the folder, subfolder setting and total file count, with No as the default. A truncated/incomplete scan cannot start a folder-wide batch. Skipped unreadable entries and links remain excluded.
-
-The batch changes only the Windows read-only attribute. It preserves unrelated attributes and does not read or rewrite the IFF content, edit categories or thumbnails, or create content backups. Files already in the requested state are counted separately. This does not override Windows access permissions; failures or unverified changes are reported by path.
-
-A progress window shows the current file and processed count. **Cancel** stops the remaining files; completed attribute changes stay applied. The result reports updated, already-set and failed/unverified counts, with a selectable/copyable report containing the first 100 failures. FAR archives are not eligible for these actions. Open the object's editor afterward to see its updated Read only checkbox.
-
-## Backups and thumbnails
+### How saves are protected
 
 Before replacing IFF content, the program writes, flushes and byte-verifies the previous file under:
 
-`%LOCALAPPDATA%\SimCategorizer\Backups`
+`%LOCALAPPDATA%\The Sims 1 Catalog Curator\Backups`
 
-This compatibility location is retained from earlier previews so existing recovery copies remain visible. The new product name does not move, discard or duplicate them.
+Curator moves existing backups from `%LOCALAPPDATA%\SimCategorizer\Backups` when it opens the backup folder. If both locations contain backups, Curator moves the recognised copies it can safely match and gives conflicting filenames distinct names. Copies Windows cannot move stay in the previous folder for a later retry. Backups are stored outside the game directory, including when the game is on another drive.
 
-It then writes and verifies a temporary IFF beside the original, checks that the selected source has not changed, and commits with Windows ReplaceFile. Successful saves remove the temporary file. Backups stay outside the game directory, including when the game is on another drive.
+It then writes and verifies a temporary IFF beside the original, checks that the source has not changed, and commits with Windows ReplaceFile. Successful saves remove the temporary file.
 
-**Manage backups…**, on the main screen and in Tools, opens the backup manager. It lists object names, original paths, local capture dates, sizes and original-file status. Select one row to see its full original/backup paths. Ctrl/Shift selection supports deleting multiple rows.
+### Backup manager
 
-- **Restore original…** restores a selected backup to its recorded IFF path after confirmation. When an IFF already exists, its current bytes are first saved as the latest undo backup, then the backup is restored. Its read-only setting and other file attributes are preserved. Select the resulting undo backup and restore it to undo that change. If the destination already matches, no replacement or new backup is made.
-- **Restore as…** lets you choose another local `.iff` path. It can also recover a backup whose original-path record is unavailable or invalid. A missing destination is created as a new writable IFF. It cannot overwrite a file that appeared after review; existing destinations use the same confirmation and undo protection.
-- **Delete selected…** and **Delete all…** permanently remove the selected/listed application-owned backup copies after Yes/No confirmation. This does not delete game IFFs. **Stop** halts remaining deletions; completed deletions remain permanent. The manager reports successes and failures. Delete all is disabled for a listing that hit its size/count limit. Unknown files, linked paths and unrecognized backup names are excluded.
-- **Refresh** rescans storage. **Open folder** opens this location in File Explorer for inspection. Empty managed folders are removed after their last backup is manually deleted; folders containing unknown files are retained.
+Open **Manage backups…** from the main screen or the Tools menu. It lists object names, original paths, local capture dates, sizes and original-file status. Select a row to see its full original and backup paths. Ctrl/Shift selection supports multi-row deletion.
 
-Backups are complete previous IFFs and are intended for recovery from recent edits, rather than permanent archives. Close the game before restoring. The restore dialog shows the exact destination, backup date, whether an existing IFF will be replaced, and whether its read-only state will be retained. If the backup or destination changes during review, the operation aborts for a new review.
+| Button | What it does |
+| --- | --- |
+| **Restore original…** | Restores the backup to its recorded IFF path after confirmation. If an IFF exists, its current bytes are first saved as the latest undo backup. Read-only state and other attributes are preserved. Restore the resulting undo backup to undo the change. If the destination already matches, nothing is replaced and no backup is made. |
+| **Restore as…** | Restores to another local `.iff` path. Also recovers a backup whose original-path record is missing or invalid. A missing destination is created as a new writable IFF. It cannot overwrite a file that appeared after review; existing destinations use the same confirmation and undo protection. |
+| **Delete selected…** / **Delete all…** | Permanently removes selected or listed application-owned backup copies after Yes/No confirmation. Never deletes game IFFs. **Stop** halts remaining deletions (completed ones stay permanent). Delete all is disabled for a listing that hit its size or count limit. Unknown files, linked paths and unrecognized backup names are excluded. |
+| **Refresh** | Rescans storage. |
+| **Open folder** | Opens the backup location in File Explorer. Empty managed folders are removed after their last backup is deleted; folders with unknown files are kept. |
 
-Cleanup runs automatically: keep the latest backup per source, expire backups older than 30 days, and cap stored backup bytes at 256 MB. Oldest eligible backups are removed to meet the cap. A backup protecting an active save is protected during that save. Exact-format backups left by the previous preview can be verified and migrated when their folder is opened.
+The restore dialog shows the exact destination, backup date, whether an existing IFF will be replaced and whether its read-only state will be retained. If the backup or destination changes during review, the operation aborts for a new review. Close the game before restoring.
 
-There is no persistent thumbnail cache in this application. The grid's images are kept in memory for the current folder; Refresh reads the files again. Explicitly saved BMP resources remain inside the IFF. Repeated embedding of the same generated image produces identical IFF bytes.
+### Retention
 
-## FAR archives and multiple objects
+Backups are complete previous IFFs meant for recovery from recent edits, not permanent archives.
 
-**Open FAR** supports read-only browsing of uncompressed FAR v1a/v1b entries. **Extract IFF** writes a new standalone IFF to a filename you choose and opens its folder. Extraction does not overwrite an existing file or modify the archive. Direct archive editing/deletion, FAR v3 and compressed-entry decoding are not implemented.
+- Cleanup keeps the oldest available and newest backup for each original path, plus up to two intermediate copies.
+- Intermediate copies become eligible after 30 days, or when the vault exceeds its 256 MB budget. The oldest, newest and active recovery copies take priority over the budget.
+- Saves and moves prune the affected path, with occasional sweeps of the full vault.
+- Exact-format backups from a previous preview can be verified and migrated when their folder is opened.
 
-Catalog edits can target a selected primary OBJD without changing other primaries. Shared catalog text is protected. Thumbnail embedding currently requires exactly one primary object because overwriting unrelated catalog images would be unsafe; this includes the two supplied multi-tile painting fixtures, which each have one primary and two tile definitions.
+## Batch read-only attributes
+
+After choosing a folder and letting its scan finish, use **Tools → Clear read-only on all IFFs…** to make objects writable, or **Tools → Set all IFFs read-only…** to mark them read-only again.
+
+- The scope follows **Include subfolders**: checked means every discovered standalone IFF below the folder; unchecked means only that folder's files. The name/path filter does not reduce the batch. Skipped unreadable entries and links stay excluded.
+- A truncated or incomplete scan cannot start a folder-wide batch.
+- The confirmation shows the folder, subfolder setting and total file count, with No as the default.
+- Only the Windows read-only attribute changes. Unrelated attributes are preserved; IFF content, categories and thumbnails are not read or rewritten, and no content backups are made. Windows access permissions are not overridden.
+- A progress window shows the current file and count. **Cancel** stops remaining files; completed changes stay applied.
+- The result reports updated, already-set and failed/unverified counts, with a selectable, copyable report of the first 100 failures.
+- FAR archives are not eligible. Reopen an object's editor afterward to see its updated Read only checkbox.
+
+## FAR archives
+
+**Open FAR** supports read-only browsing of uncompressed FAR v1a/v1b entries.
+
+- Entries with mismatched lengths are listed with an error and are unavailable for preview or extraction.
+- **Extract IFF** creates a standalone IFF at a new path and opens its folder.
+- Archive content cannot be edited; only standalone files are supported for editing.
+
+## Limits
+
+| Area | Limit |
+| --- | --- |
+| Folder scans (browser and conflict scanner) | 100,000 files/directories |
+| Indexed object definitions | 200,000 |
+| IFF file size scanned | 256 MB each |
+| Exported report size | 128 MB |
+| Detailed scan warnings retained | 2,000 (total counts are kept) |
+| Queued repair choices | 4,096 |
+| Direct reference matches | 200,000 |
+| Reserved IDs | 2,000,000 |
+| Non-graphic resource data per checked IFF | 64 MB |
+| Displayed plan text | 16 MB |
+| Stored states (common tile indices) | 64 |
+| Catalog string length | 65,535 encoded bytes (255 bytes for old Pascal-string catalogs) |
+| Backup vault budget | 256 MB (see [Retention](#retention)) |
+
+## Known limitations
+
+- **Static rendering only.** Graphic states containing *visible* dynamic layers need initialization support and are refused. A declared dynamic range is accepted when its referenced frames are verified completely transparent, or when the selected graphic set does not reference it. This is how the supplied bed, with three placeholder sprites of twelve empty frames each, can be previewed and thumbnailed. The check covers all stored directions and zooms for the selected state; a truncated or malformed frame is never accepted as proof of transparency.
+- **Missing or external graphics** can prevent rendering. Some wall objects have empty rear views, and those stay empty. See `DYNAMIC_RENDERING.md` for the inspected bed and remaining work.
+- **Multi-tile children.** The renderer excludes multi-tile child entries only when they declare graphic ID zero, zero graphic states and no dynamic layers, and no local DGRP 0 exists. They are retained unchanged in the IFF. An actual DGRP 0 still draws; missing declared graphics or visible dynamic layers remain unsupported. The fix is verified for the supplied staircase (four visible sections plus five nonvisual landing pads and upper stubs); other stairs may need additional support.
+- **Interactions** cannot be added, deleted or reordered, and behavior scripts are not editable.
+- **FAR archives** are read-only, and only uncompressed v1a/v1b entries are supported.
+- **Windows verification is outstanding.** Game behavior, the new popups and the GUI still need Windows and in-game verification. See [VALIDATION.md](VALIDATION.md).
+
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| Cannot save: file is read-only | Uncheck **Read only** in the editor, or use **Tools → Clear read-only on all IFFs…**. Folder permissions can still block saving. |
+| Error mentions a junction or symbolic link | Open the actual folder directly with **Open folder**. The error names the folder to check. |
+| Files in a linked folder are missing from the list | Links inside the scope are skipped by design. Select the linked folder directly. |
+| Text editing disabled | The catalog string table is missing, unsupported or shared with another object. Categorization fields remain available. |
+| Interactions shown read-only | The table is shared with another primary object or physical family, or has no supported local data. |
+| "Ambiguous active resource" error | A single IFF has conflicting resources; this is different from a global GUID conflict found by the scanner. |
+| Object will not render, or export is disabled | Try another angle, zoom or stored state. Empty rear views and visible dynamic layers are known limits. |
+| Scan finished but marked partial | You stopped it, or limits and skipped files applied. Check **Scan details**, then rescan. |
+| Scan results seem stale | Results are snapshots. Press **Scan** again after external changes. |
+| Need to undo a save | Open **Manage backups…** and restore the latest backup. |
+| Antivirus flags the build | This prerelease is unsigned. Leave a detected build blocked and investigate. |
+
+## Help and About
+
+Choose **Help → Help / Documentation** or press **F1**. Search by feature or task, select a topic in the left list and read the instructions on the right. Text wraps and scrolls, and normal Windows selection and copy work. Help can stay open while you work and never commits edits. **Preset help** opens the matching topic from the preset window, and editor and interaction F1 help targets their relevant topic where Windows routes `WM_HELP`.
+
+**About** is a separate window showing the application name, version, last-updated date, Windows x64 target, AI-assisted coding acknowledgement, inspiration credits, license information, independence statement and preview-testing limits. See `ACKNOWLEDGEMENTS.md` for full credits and `DESIGN_NOTES.md` for the design rationale.
 
 ## Build from source
 
-Use Python 3.10+ and the official **Zig 0.14.1** toolchain. The script does not download anything. From the extracted package:
+Requirements: Python 3.10+ and the official **Zig 0.14.1** toolchain. The script does not download anything.
 
 ```text
 python source/build.py --zig C:\path\to\zig.exe
 ```
 
-On Linux, use the corresponding path to `zig`. The script cross-compiles for `x86_64-windows-gnu`, compiles the manifest/version resource, links standard Windows libraries and the C++ runtime, and prints a SHA-256. No original application binary or game content is a build input. The output is `TheSims1CatalogCurator.exe` beside this README.
+On Linux, use the corresponding path to `zig`. The script cross-compiles for `x86_64-windows-gnu`, compiles the manifest and version resource, links standard Windows libraries and the C++ runtime, and prints a SHA-256. The output is `TheSims1CatalogCurator.exe` beside this README. No original application binary or game content is a build input.
 
-See `VALIDATION.md` for reproducibility and test commands. The source package can be reviewed or built independently without downloading the prebuilt executable.
+See [VALIDATION.md](VALIDATION.md) for reproducibility and test commands, and [CONTRIBUTING.md](CONTRIBUTING.md) for developer setup. The source package can be reviewed or built independently of the prebuilt executable.
 
-## Credits
+## Credits, license and references
 
-Project by funnykiddy, with AI-assisted coding using OpenAI ChatGPT / Codex. Inspiration: SimCategorizer by James A. Sausville; blueprint MenuEditor and ObjectViewer by Bil Simser; SimOrganizer by Millennium Sims. This is a separate application; the original program executables/support DLLs are not distributed or loaded. FreeSO was consulted for format documentation. See `ACKNOWLEDGEMENTS.md` and `THIRD_PARTY_NOTICES.md`.
+**Credits.** Project by funnykiddy, with AI-assisted coding using OpenAI ChatGPT / Codex. Inspiration: SimCategorizer by James A. Sausville; blueprint MenuEditor and ObjectViewer by Bil Simser; SimOrganizer by Millennium Sims. FreeSO was consulted for format documentation. See `ACKNOWLEDGEMENTS.md` and `THIRD_PARTY_NOTICES.md`.
 
-## License and references
+**Independence.** This is a separate application, not an official release by or affiliated with the creators of the inspiration applications, Maxis or EA. The original program executables and support DLLs are not distributed or loaded. Original game and program binaries, graphics and the supplied custom object fixtures are not redistributed.
 
-The source is provided under MPL-2.0; see `source/LICENSE-MPL-2.0.txt`. This is a separate application, not an official release by or affiliation with the creators of the inspiration applications, Maxis or EA. Original game/program binaries, graphics and the supplied custom object fixtures are not redistributed.
+**License.** MPL-2.0. See `source/LICENSE-MPL-2.0.txt`.
 
-Format references used while implementing the data readers include [FreeSO's OBJD/STR/BHAV readers](https://github.com/riperiperi/FreeSO/tree/master/TSOClient/tso.files/Formats/IFF/Chunks), [FreeSO's FAR1 reader](https://github.com/riperiperi/FreeSO/blob/master/TSOClient/tso.files/FAR1/FAR1Archive.cs), and the historical [Sims object-file documentation](https://donhopkins.com/home/TheSimsDesignDocuments/ObjectFileFormat.pdf). The application does not download or depend on these projects at runtime.
+**Format references** (used while implementing the readers; nothing is downloaded or required at runtime):
 
-For interactions, the primary format references were FreeSO's [TTAB reader](https://github.com/riperiperi/FreeSO/blob/4c6b3e8f5835b228723caea3c9f683c62f244f73/TSOClient/tso.files/Formats/IFF/Chunks/TTAB.cs), [field encoding](https://github.com/riperiperi/FreeSO/blob/4c6b3e8f5835b228723caea3c9f683c62f244f73/TSOClient/tso.files/Formats/IFF/Chunks/IffFieldEncode.cs), and TTAs/OBJD readers at that commit. The old blueprint MenuEditor installer/manual supplied by the user was inspected without executing it to establish the feature scope; its code and binaries are not included or loaded.
+- [FreeSO OBJD/STR/BHAV readers](https://github.com/riperiperi/FreeSO/tree/master/TSOClient/tso.files/Formats/IFF/Chunks)
+- [FreeSO FAR1 reader](https://github.com/riperiperi/FreeSO/blob/master/TSOClient/tso.files/FAR1/FAR1Archive.cs)
+- [Historical Sims object-file documentation](https://donhopkins.com/home/TheSimsDesignDocuments/ObjectFileFormat.pdf)
+- For interactions: FreeSO's [TTAB reader](https://github.com/riperiperi/FreeSO/blob/4c6b3e8f5835b228723caea3c9f683c62f244f73/TSOClient/tso.files/Formats/IFF/Chunks/TTAB.cs), [field encoding](https://github.com/riperiperi/FreeSO/blob/4c6b3e8f5835b228723caea3c9f683c62f244f73/TSOClient/tso.files/Formats/IFF/Chunks/IffFieldEncode.cs), and the TTAs/OBJD readers at that commit. The old blueprint MenuEditor installer and manual supplied by the user were inspected without executing them to establish feature scope; its code and binaries are not included or loaded.

@@ -44,6 +44,7 @@ for t in pe.DIRECTORY_ENTRY_RESOURCE.entries:
         entry = t.directory.entries[0].directory.entries[0].data.struct
         manifest = pe.get_data(entry.OffsetToData, entry.Size).decode("utf-8")
 assert manifest and 'level="asInvoker"' in manifest and "Common-Controls" in manifest
+assert ">PerMonitorV2</dpiAwareness>" in manifest and "\r" not in manifest
 source = Path(__file__).resolve().parent
 for p in list(source.glob("*.hpp")) + list(source.glob("app.cpp")):
     code = p.read_text()

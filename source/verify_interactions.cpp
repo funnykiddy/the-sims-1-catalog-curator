@@ -193,6 +193,18 @@ static void codec() {
     fails([&] { scinteract::Table invalid(b); });
     scinteract::Table empty(Bytes{0, 0});
     assert(empty.entries.empty() && empty.edited({}) == Bytes({0, 0}));
+    // One encoded entry with one motive and zero-filled scalar fields.
+    // The compressed payload is 20 bits, with its final four bits missing.
+    Bytes tail{1, 0, 9, 0, 1, 0x20, 0x20};
+    fails([&] { scinteract::Table strict(tail); });
+    scinteract::Table preview(tail, scinteract::ReadMode::Preview);
+    assert(preview.hasMissingTail() && preview.endBit() == tail.size() * 8 + 4 &&
+           preview.entries.size() == 1 && preview.entries.front().motives.size() == 1);
+    fails([&] { preview.edited({}); });
+    tail.pop_back();
+    fails([&] { scinteract::Table tooShort(tail, scinteract::ReadMode::Preview); });
+    puts("PASS: a four-bit encoded tail can be previewed, with writes and deeper truncation "
+         "refused");
     puts("PASS: TTAB versions 4-9, compressed integer boundaries, unchanged raw fields/trailing "
          "bytes, no-op identity and malformed/budget/unknown-field protection");
 }

@@ -164,7 +164,12 @@ static void archives() {
         table.insert(table.end(), name, name + 9);
         auto entries = scfar::readManifest(table, 100 + table.size(), 100);
         assert(entries.size() == 1 && entries[0].name == name && entries[0].size == 20 &&
-               entries[0].offset == 16);
+               entries[0].offset == 16 && entries[0].readable());
+        auto mismatch = table;
+        mismatch[8] = 12;
+        auto unsupported = scfar::readManifest(mismatch, 100 + mismatch.size(), 100);
+        assert(unsupported.size() == 1 && unsupported[0].size == 20 &&
+               unsupported[0].storedSize == 12 && !unsupported[0].readable());
         auto invalid = table;
         invalid[12] = 99;
         fails([&] { scfar::readManifest(invalid, 100 + invalid.size(), 100); });

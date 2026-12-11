@@ -191,6 +191,15 @@ int main(int argc, char** argv) {
     combined.change(1, 0x10203040, scidrepair::assess(multiple, 1, more, multipleRefs), false);
     auto filtered = scidrepair::jobs(combined);
     assert(filtered.size() == 1 && filtered[0].changes.size() == 1);
+    const auto second = scidrepair::assess(multiple, 1, more, multipleRefs);
+    fails([&] { combined.change(1, newID, second, false); });
+    assert(combined.usesReplacement(newID) && combined.usesReplacement(0x10203040));
+    combined.change(1, 0x10203041, second, false);
+    assert(!combined.usesReplacement(0x10203040) && combined.usesReplacement(0x10203041));
+    combined.clearGroup(0x12345678);
+    assert(!combined.usesReplacement(0x10203041) && combined.usesReplacement(newID));
+    combined.change(1, 0x10203040, second, false);
+    assert(scidrepair::describe(combined, true).find("[DRAFT]") == std::string::npos);
     combined.reviewAll();
     auto together = scidrepair::jobs(combined);
     assert(together.size() == 1 && together[0].changes.size() == 2);

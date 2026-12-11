@@ -56,8 +56,65 @@ static scmanagewin::Record latest(const std::wstring& vault, const std::wstring&
             return r;
     throw std::runtime_error("Expected source is missing");
 }
+static void verifyVaultLocation() {
+    Temp fresh;
+    auto newVault = fresh.path + L"\\The Sims 1 Catalog Curator\\Backups";
+    assert(scbackup::rootAt(fresh.path, false) == newVault && !scbackup::directory(newVault));
+    assert(scbackup::rootAt(fresh.path) == newVault && scbackup::directory(newVault));
+
+    Temp upgrade;
+    auto oldParent = upgrade.path + L"\\SimCategorizer";
+    auto oldVault = oldParent + L"\\Backups";
+    newVault = upgrade.path + L"\\The Sims 1 Catalog Curator\\Backups";
+    scbackup::mkdir(oldParent);
+    scbackup::mkdir(oldVault);
+    std::wstring source = upgrade.path + L"\\chair.iff", sibling = oldParent + L"\\settings.txt";
+    auto original = iff(1), other = iff(2);
+    scbackup::writeChecked(sibling, other);
+    auto stored = scbackup::store(oldVault, source, original);
+    {
+        scbackup::File busy(CreateFileW(oldVault.c_str(),
+                                        FILE_READ_ATTRIBUTES,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                        nullptr,
+                                        OPEN_EXISTING,
+                                        FILE_FLAG_BACKUP_SEMANTICS,
+                                        nullptr));
+        assert(busy.h != INVALID_HANDLE_VALUE);
+        assert(scbackup::rootAt(upgrade.path) == oldVault && scbackup::read(stored) == original);
+    }
+    assert(scbackup::rootAt(upgrade.path) == newVault && !scbackup::directory(oldVault));
+    auto moved = find(newVault, newVault + stored.substr(oldVault.size()));
+    assert(moved.source == source && scbackup::read(moved.path) == original);
+    assert(scbackup::read(sibling) == other);
+    auto review = scmanagewin::review(newVault, moved, source);
+    assert(scmanagewin::restore(newVault, moved, review, true).changed);
+    assert(scbackup::read(source) == original);
+
+    // An older app can recreate its vault after the upgrade. A conflicting
+    // name must keep both contents and the recorded original IFF path.
+    scbackup::mkdir(oldVault);
+    auto folder = scbackup::objectFolder(oldVault, source);
+    auto collision = folder + L"\\" + scfiles::basename(moved.path);
+    auto unrelated = folder + L"\\notes.txt";
+    scbackup::writeChecked(collision, other);
+    scbackup::writeChecked(unrelated, original);
+    assert(scbackup::rootAt(upgrade.path) == newVault && scbackup::read(moved.path) == original);
+    auto listing = scmanagewin::inventory(newVault);
+    assert(listing.records.size() == 2);
+    for (const auto& record : listing.records) {
+        assert(record.source == source);
+        if (record.path != moved.path)
+            assert(scbackup::read(record.path) == other && record.captured == moved.captured);
+    }
+    assert(scfiles::missing(collision) && scbackup::read(unrelated) == original);
+    assert(scbackup::rootAt(upgrade.path) == newVault &&
+           scmanagewin::inventory(newVault).records.size() == 2);
+    puts("PASS: renamed vault, locked-folder retry, mixed-folder migration and collision safety");
+}
 int wmain() {
     try {
+        verifyVaultLocation();
         Temp temp;
         auto vault = temp.path + L"\\Backups", objects = temp.path + L"\\Objects",
              source = objects + L"\\chair.iff";

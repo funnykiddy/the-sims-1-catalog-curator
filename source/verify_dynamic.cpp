@@ -125,6 +125,29 @@ static void synthetic() {
         if (r.type() == "SPR2" && r.id() == 6000)
             r.data.resize(32);
     fails([&] { sc::objectParts(sc::Iff(scwrite::rebuild(original, resources))); });
+
+    auto indexed = scwrite::newResource("SPR2", 2000, 16, "Two frames");
+    scwrite::le(indexed.data, 1001);
+    scwrite::le(indexed.data, 7);
+    scwrite::le(indexed.data, 2);
+    for (bool transparent : {true, false}) {
+        auto frame = sprite(transparent);
+        scwrite::le(indexed.data, 1001);
+        scwrite::le(indexed.data, uint32_t(frame.size() - 16));
+        indexed.data.insert(indexed.data.end(), frame.begin() + 16, frame.end());
+    }
+    resources.push_back(indexed);
+    sc::Iff sequential(scwrite::rebuild(original, resources));
+    assert(sc::decodeFrame(sequential, 2000, 1).px.front().r == 255);
+    assert(sc::decodeFrame(sequential, 2000, 0).px.front().a == 0);
+    assert(sc::decodeFrame(sequential, 2000, 0, 0, true).px.empty());
+    fails([&] { sc::decodeFrame(sequential, 2000, 1, 0); });
+    assert(sc::decodeFrame(sequential, 2000, 1).px.front().r == 255);
+    // Keep the next frame in the resource while shortening the first one.
+    resources.back().data[16] = 8;
+    sc::Iff shortFrame(scwrite::rebuild(original, resources));
+    fails([&] { sc::decodeFrame(shortFrame, 2000, 0); });
+
     puts("PASS: transparent or unused dynamic layers are accepted across all rotations/zooms; "
          "visible dynamic layers and malformed sprites remain rejected");
     puts("PASS: stored states are enumerated from complete tile graphics; out-of-range states "

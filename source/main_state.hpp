@@ -83,7 +83,11 @@ struct FarReader {
     }
     sc::Bytes entry(size_t index) {
         sc::require(index < entries.size(), "Archive entry is unavailable");
-        return read(entries[index].offset, entries[index].size);
+        const auto& entry = entries[index];
+        sc::require(entry.readable(),
+                    "This FAR entry has mismatched length fields and cannot be previewed or "
+                    "extracted");
+        return read(entry.offset, entry.size);
     }
 };
 struct Item {
@@ -103,6 +107,7 @@ struct State {
     HWND recursiveToggle = nullptr, filterLabel = nullptr, objectLabel = nullptr,
          modeLabel = nullptr, mode = nullptr;
     HIMAGELIST images = nullptr;
+    UINT thumbnailDpi = 0;
     std::vector<Item> items;
     std::vector<Folder> folders;
     std::unique_ptr<FarReader> archive;

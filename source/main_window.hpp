@@ -158,8 +158,10 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (msg == WM_SIZE) {
-            if (s->status)
+            if (s->status) {
                 layout(s);
+                resizeThumbnails(s);
+            }
             return 0;
         }
         if (msg == WM_GETMINMAXINFO) {

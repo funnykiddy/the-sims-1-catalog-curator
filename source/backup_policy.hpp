@@ -2,7 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
-#include <set>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -44,33 +44,54 @@ struct Entry {
     std::wstring path, object;
     uint64_t stamp = 0, bytes = 0;
 };
-inline std::vector<size_t>
-expired(const std::vector<Entry>& entries, uint64_t now, const std::wstring& protect = L"") {
-    const uint64_t lifetime = 30ULL * 24 * 60 * 60 * 10000000, limit = 256ULL * 1024 * 1024;
+inline std::vector<size_t> expired(const std::vector<Entry>& entries,
+                                   uint64_t now,
+                                   const std::wstring& protect = L"",
+                                   bool enforceVaultBudget = true) {
+    constexpr uint64_t lifetime = 30ULL * 24 * 60 * 60 * 10000000;
+    constexpr uint64_t limit = 256ULL * 1024 * 1024;
+    constexpr size_t recentVersions = 3;
     std::vector<size_t> order, remove;
     for (size_t i = 0; i < entries.size(); i++)
         order.push_back(i);
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        if (entries[a].path == protect)
-            return entries[b].path != protect;
-        if (entries[b].path == protect)
-            return false;
         if (entries[a].stamp != entries[b].stamp)
             return entries[a].stamp > entries[b].stamp;
         return entries[a].path > entries[b].path;
     });
-    std::set<std::wstring> objects;
+    std::map<std::wstring, size_t> baseline, latest, recent;
+    for (size_t i : order) {
+        baseline[entries[i].object] = i;
+        latest.try_emplace(entries[i].object, i);
+    }
+    auto protectedCopy = [&](size_t i) {
+        const auto& e = entries[i];
+        return i == baseline.at(e.object) || i == latest.at(e.object) || e.path == protect;
+    };
+    // Preserve the baseline and the latest recovery point for each path,
+    // including the copy needed to recover from a recent deletion.
     uint64_t used = 0;
     for (size_t i : order) {
         const auto& e = entries[i];
-        bool pinned = e.path == protect;
+        if (protectedCopy(i)) {
+            used += std::min(e.bytes, limit - used);
+            if (i != baseline.at(e.object))
+                recent[e.object]++;
+        }
+    }
+    for (size_t i : order) {
+        const auto& e = entries[i];
+        if (protectedCopy(i))
+            continue;
         bool old = e.stamp <= now && now - e.stamp > lifetime;
-        bool duplicate = !objects.insert(e.object).second;
-        if (!pinned && (old || duplicate || used + e.bytes > limit)) {
+        bool overBudget = enforceVaultBudget && e.bytes > limit - used;
+        auto& count = recent[e.object];
+        if (old || count >= recentVersions || overBudget) {
             remove.push_back(i);
             continue;
         }
-        used += e.bytes;
+        count++;
+        used += std::min(e.bytes, limit - used);
     }
     return remove;
 }

@@ -380,7 +380,7 @@ inline LRESULT CALLBACK detailProcedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
 inline void showDetails(State* s) {
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = detailProcedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<detailProcedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
@@ -672,7 +672,7 @@ inline bool show(HWND owner, const std::wstring& initial = {}) {
     State s;
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);
-    cls.lpfnWndProc = procedure;
+    cls.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     cls.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);

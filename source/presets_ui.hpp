@@ -20,7 +20,7 @@ enum {
     FirstField = 7100
 };
 struct NameState {
-    HWND hwnd = nullptr, edit = nullptr;
+    HWND hwnd = nullptr, caption = nullptr, edit = nullptr;
     std::wstring value;
     bool accepted = false;
 };
@@ -35,16 +35,17 @@ inline LRESULT CALLBACK nameProcedure(HWND hwnd, UINT message, WPARAM wp, LPARAM
         return DefWindowProcW(hwnd, message, wp, lp);
     try {
         if (message == WM_CREATE) {
-            auto label = scui::label(hwnd, L"Preset name");
+            s->caption = scui::label(hwnd, L"Preset name");
             s->edit = edit(hwnd, 101);
             limit(s->edit, 96);
             SetWindowTextW(s->edit, s->value.c_str());
-            auto ok = button(hwnd, L"Save", IDOK, BS_DEFPUSHBUTTON),
-                 cancel = button(hwnd, L"Cancel", IDCANCEL);
-            place(label, 12, 12, 420, 20);
-            place(s->edit, 12, 38, 420, 27);
-            place(ok, 222, 82, 100, 28);
-            place(cancel, 332, 82, 100, 28);
+            button(hwnd, L"Save", IDOK, BS_DEFPUSHBUTTON);
+            button(hwnd, L"Cancel", IDCANCEL);
+            layoutNameDialog(s->caption, s->edit);
+            return 0;
+        }
+        if (message == WM_SIZE) {
+            layoutNameDialog(s->caption, s->edit);
             return 0;
         }
         if (message == WM_COMMAND) {
@@ -84,7 +85,7 @@ inline bool nameDialog(HWND owner, std::wstring& name, const wchar_t* title) {
     WNDCLASSEXW c{};
     c.cbSize = sizeof(c);
     c.hInstance = instance;
-    c.lpfnWndProc = nameProcedure;
+    c.lpfnWndProc = scui::dpiWindowProcedure<nameProcedure>;
     c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     c.lpszClassName = L"CuratorPresetName19";
     sc::require(RegisterClassExW(&c) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS,
@@ -611,7 +612,7 @@ inline bool show(HWND owner,
     s.managementOnly = managementOnly;
     WNDCLASSEXW c{};
     c.cbSize = sizeof(c);
-    c.lpfnWndProc = procedure;
+    c.lpfnWndProc = scui::dpiWindowProcedure<procedure>;
     c.hInstance = instance;
     c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
