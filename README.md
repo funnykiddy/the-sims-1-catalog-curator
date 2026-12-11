@@ -294,8 +294,6 @@ Select a group in the left list, then choose entries in the **LEFT** and **RIGHT
 | **Leave unchanged** | Clears this group's queued choices for this review. Creates no persistent ignore rule. |
 | **Suggest all repairs…** | Drafts ID changes for untouched, eligible groups across the whole scanned scope, independent of the scanner search filter. Existing manual choices and *Leave unchanged* groups are kept. |
 
-Example: the Woodworking Table checks the right-hand tile's ID before offering **Make Gnome**. **Keep both** updates the tile's ID and that check together. Ambiguous or unrecognised references are flagged for review.
-
 **About suggestions.** Suggestions keep the *first entry in path/resource order*. That rule does not identify the original, newest or preferable object, so compare the files yourself. The plan must keep at least one entry for each ID being repaired, and a kept file cannot also be queued for recycling. Whole-file removal is blocked if the file takes part in a group marked *Leave unchanged*.
 
 ### Reviewing a plan
