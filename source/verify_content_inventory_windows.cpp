@@ -57,7 +57,15 @@ static void run(scinventory::Scan& scan) {
     }
     scan.finish();
 }
-int wmain() {
+static void writeFixture(const fs::path& path, const sc::Bytes& bytes) {
+    try {
+        scbackup::writeChecked(path.wstring(), bytes);
+    } catch (const std::exception& error) {
+        throw std::runtime_error("Cannot write test fixture " + path.u8string() + ": " +
+                                 error.what());
+    }
+}
+int wmain() try {
     wchar_t temp[MAX_PATH + 1]{}, name[MAX_PATH + 1]{};
     assert(GetTempPathW(MAX_PATH, temp) && GetTempFileNameW(temp, L"civ", 0, name));
     assert(DeleteFileW(name) && CreateDirectoryW(name, nullptr));
@@ -75,7 +83,8 @@ int wmain() {
     assert(length && length < std::size(fullName));
     const fs::path root(std::wstring(fullName, length));
     scidwin::scope(root.wstring());
-    fs::create_directory(root / "Skins");
+    const fs::path skins = root / "Skins";
+    assert(fs::create_directory(skins));
     auto iff = object();
     sc::Bytes surface(64);
     memcpy(surface.data(), "IFF FILE 2.5:TYPE FOLLOWED BY SIZE", 32);
@@ -84,12 +93,13 @@ int wmain() {
                              {"bad.iff", {'x'}, true},
                              {"Skins/Texture.bmp", {'b'}},
                              {"UI.bmp", {'c'}}});
-    scbackup::writeChecked((root / "loose.iff").wstring(), iff);
-    scbackup::writeChecked((root / "objects.FAR").wstring(), farBytes);
-    scbackup::writeChecked((root / "broken.far").wstring(), {'x'});
-    scbackup::writeChecked((root / "Wall.WLL").wstring(), surface);
-    scbackup::writeChecked((root / "Skins/Loose.BMP").wstring(), {'b'});
-    scbackup::writeChecked((root / "unrelated.bmp").wstring(), {'c'});
+    writeFixture(root / "loose.iff", iff);
+    writeFixture(root / "objects.FAR", farBytes);
+    writeFixture(root / "broken.far", {'x'});
+    writeFixture(root / "Wall.WLL", surface);
+    // Extended-length Windows paths require native separators between components.
+    writeFixture(skins / "Loose.BMP", {'b'});
+    writeFixture(root / "unrelated.bmp", {'c'});
     scinventory::Scan scan(root.wstring(), {});
     run(scan);
     if (scan.report.partial || scan.report.warnings != 2 || scan.report.archives != 1)
@@ -123,4 +133,8 @@ int wmain() {
     assert(!stopped.active() && stopped.report.partial && stopped.report.rows > 0);
     puts("PASS: loose and FAR records, matching fingerprints, skipped entries, scope and partial "
          "CSV");
+    return 0;
+} catch (const std::exception& error) {
+    fprintf(stderr, "FAIL: %s\n", error.what());
+    return 1;
 }
