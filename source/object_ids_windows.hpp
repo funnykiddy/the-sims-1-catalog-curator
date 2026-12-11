@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Bounded, incremental read-only IFF reads for the ID scanner.
+ * Bounded, incremental read-only file reads for the ID and content scans.
+ * Each scanner selects its own supported file types.
  */
 #pragma once
 #include "win_ui.hpp"
@@ -53,7 +54,7 @@ class Reader {
   public:
     sc::Bytes bytes;
     explicit Reader(const std::wstring& path)
-        : path_(scfiles::normalize(path)),
+        : path_(scfiles::normalizeLocalFile(path)),
           file(CreateFileW(scfiles::extended(path_).c_str(),
                            GENERIC_READ,
                            FILE_SHARE_READ | FILE_SHARE_DELETE,
@@ -62,16 +63,16 @@ class Reader {
                            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN,
                            nullptr)) {
         if (file.value == INVALID_HANDLE_VALUE)
-            throw scfiles::Failure(scfiles::errorCode(L"Cannot read this IFF", GetLastError()));
+            throw scfiles::Failure(scfiles::errorCode(L"Cannot read this file", GetLastError()));
         sc::require(GetFileInformationByHandle(file.value, &original) != 0,
-                    "Cannot inspect the IFF");
+                    "Cannot inspect the file");
         sc::require(!(original.dwFileAttributes &
                       (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)),
                     "Linked files and folders are skipped");
         sc::require(!_wcsicmp(scfiles::extended(path_).c_str(), finalPath(file.value).c_str()),
-                    "A parent folder is linked or changed; this IFF was skipped");
+                    "A parent folder is linked or changed; this file was skipped");
         sc::require(!original.nFileSizeHigh && original.nFileSizeLow <= 268435456,
-                    "IFF exceeds the 256 MB scan limit");
+                    "File exceeds the 256 MB scan limit");
         bytes.resize(original.nFileSizeLow);
     }
     bool active() const {
@@ -86,12 +87,12 @@ class Reader {
         DWORD n = 0, wanted = DWORD(std::min(size_t(262144), bytes.size() - position));
         sc::require(ReadFile(file.value, bytes.data() + position, wanted, &n, nullptr) &&
                         n == wanted,
-                    "Cannot read all bytes of the IFF");
+                    "Cannot read all bytes of the file");
         hash.update(bytes.data() + position, n);
         position += n;
     }
     std::string finish() {
-        sc::require(!active(), "The IFF read is incomplete");
+        sc::require(!active(), "The file read is incomplete");
         scfiles::Handle now(CreateFileW(scfiles::extended(path_).c_str(),
                                         FILE_READ_ATTRIBUTES,
                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -106,7 +107,7 @@ class Reader {
                           (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
                         same(original, info) &&
                         !_wcsicmp(scfiles::extended(path_).c_str(), finalPath(now.value).c_str()),
-                    "The IFF changed while scanning; rescan to include it");
+                    "The file changed while scanning; rescan to include it");
         return hash.hex();
     }
 };

@@ -99,18 +99,23 @@ int wmain() try {
     writeFixture(root / "Wall.WLL", surface);
     // Extended-length Windows paths require native separators between components.
     writeFixture(skins / "Loose.BMP", {'b'});
+    writeFixture(skins / "Mesh.SKN", {'s'});
     writeFixture(root / "unrelated.bmp", {'c'});
     scinventory::Scan scan(root.wstring(), {});
     run(scan);
     if (scan.report.partial || scan.report.warnings != 2 || scan.report.archives != 1)
         fputs(scan.report.warningPreview.c_str(), stderr);
     assert(!scan.report.partial && scan.report.warnings == 2 && scan.report.archives == 1);
-    assert((scan.report.counts == std::array<size_t, 4>{2, 1, 1, 2}));
+    assert((scan.report.counts == std::array<size_t, 4>{2, 1, 1, 3}));
     auto csv = scan.report.csv(), digest = scsha256::digest(iff);
     auto first = csv.find(digest);
     assert(first != csv.npos && csv.find(digest, first + 1) != csv.npos);
     assert(csv.find("\"'=Fixture\",\"0x00000042\",\"7\"") != csv.npos);
     assert(csv.find("\"objects.FAR\",\"packed.iff\"") != csv.npos);
+    assert(csv.find("\"Skins\\Loose.BMP\",\"\",\"1\",\"" + scsha256::digest({'b'}) + "\"") !=
+           csv.npos);
+    assert(csv.find("\"Skins\\Mesh.SKN\",\"\",\"1\",\"" + scsha256::digest({'s'}) + "\"") !=
+           csv.npos);
     assert(csv.find("bad.iff") != csv.npos && csv.find("unrelated.bmp") == csv.npos);
     auto destination = (root / "Report.csv").wstring();
     scReport::write(scReport::inspect(destination, true), csv, true);

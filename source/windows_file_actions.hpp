@@ -15,7 +15,7 @@ namespace scfiles {
 inline std::wstring extended(const std::wstring& p) {
     return p.compare(0, 4, L"\\\\?\\") == 0 ? p : L"\\\\?\\" + p;
 }
-inline std::wstring normalize(const std::wstring& p) {
+inline std::wstring normalizeLocalFile(const std::wstring& p) {
     sc::require(p.size() >= 3 && p.size() < 30000 && p.find(L'\0') == std::wstring::npos,
                 "Invalid file path");
     std::vector<wchar_t> out(32768);
@@ -24,7 +24,11 @@ inline std::wstring normalize(const std::wstring& p) {
     std::wstring result(out.data(), n);
     sc::require(result.size() > 3 && result[1] == ':' && result[2] == '\\' &&
                     result.find(L':', 2) == std::wstring::npos,
-                "File actions require a content file on a local drive");
+                "File actions require a file on a local drive");
+    return result;
+}
+inline std::wstring normalize(const std::wstring& p) {
+    auto result = normalizeLocalFile(p);
     sc::require(sccontent::supported(result), "Select a standalone .iff, .wll or .flr file");
     return result;
 }

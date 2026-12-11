@@ -52,19 +52,33 @@ def main():
             result = subprocess.run(
                 windows_command(zig, test, exe, extra=[resources]), capture_output=True, text=True
             )
-            if result.returncode:
-                raise RuntimeError(test.name + "\n" + result.stdout + result.stderr)
-            return test, exe
+            return test, exe, result
 
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             built = list(pool.map(compile_test, tests))
-        for test, exe in built:
+        failures = []
+        for test, exe, compile_result in built:
+            if compile_result.returncode:
+                print("COMPILE FAILED:", test.name, flush=True)
+                print(compile_result.stdout + compile_result.stderr, flush=True)
+                failures.append(f"{test.name} compilation (exit {compile_result.returncode})")
+                continue
             print("COMPILED:", test.name, flush=True)
             if args.run and test.stem in SELF_CONTAINED:
-                subprocess.run([str(exe)], check=True, timeout=180)
+                print("RUNNING:", test.name, flush=True)
+                try:
+                    result = subprocess.run([str(exe)], timeout=180)
+                    if result.returncode:
+                        failures.append(f"{test.name} execution (exit {result.returncode})")
+                except subprocess.TimeoutExpired:
+                    failures.append(f"{test.name} execution (timeout)")
+                except OSError as error:
+                    failures.append(f"{test.name} execution ({error})")
             else:
                 reason = "external fixture required" if args.run else "cross-compile only"
                 print("NOT EXECUTED:", test.name, "(" + reason + ")", flush=True)
+        if failures:
+            raise SystemExit("Windows integration failures:\n- " + "\n- ".join(failures))
 
 
 if __name__ == "__main__":

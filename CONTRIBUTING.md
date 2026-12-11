@@ -54,9 +54,11 @@ For actual Windows execution:
 python source/run_windows_tests.py --run
 ```
 
-This compiles the complete suite and executes four self-contained tests: resource/
-viewer isolation, folder-wide attributes, native attribute handling and backup
-management. Tests use fresh Temp files, in-memory samples and disposable windows;
+This compiles the complete suite and executes the self-contained tests for
+resource/viewer isolation, folder-wide attributes, native attribute handling,
+backup management and content inventory. The runner reports all compilations
+and runs each compiled self-contained test even if another test fails. Tests use
+fresh Temp files, in-memory samples and disposable windows;
 they do not use a real game, preferences, backup vault or Recycle Bin. Tests that
 require external fixtures are compiled and explicitly listed as not executed.
 
@@ -69,7 +71,7 @@ CI. Compare hashes and every unrelated resource when testing file edits.
 
 The included GitHub workflow runs formatting, Python checks, scoped clang-tidy and
 portable sanitizer tests on Ubuntu. Windows builds/verifies the app, runs native
-portable tests and executes the four self-contained integration tests. Action
+portable tests and executes the self-contained integration tests. Action
 dependencies use verified full commit SHAs; token permissions are read-only and
 checkout does not persist credentials.
 
@@ -92,6 +94,9 @@ Defender/SmartScreen remain separate checks.
 6. Rebuild from an independent source copy, compare executable bytes and regenerate
    SOURCE_SHA256SUMS.txt for release. Include formatter/analyzer/CI configuration
    in the source archive; include no fixtures, developer binaries or credentials.
+
+Run the hosted portable and native Windows jobs on the candidate branch before
+tagging and publishing. Use the exact commit that passed both jobs.
 
 After validation, `python source/package_release.py` verifies the PE metadata,
 regenerates the manifest and creates/verifies deterministic Preview/Source ZIPs.
