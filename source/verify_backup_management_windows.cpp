@@ -65,24 +65,20 @@ static void verifyVaultLocation() {
     Temp upgrade;
     auto oldParent = upgrade.path + L"\\SimCategorizer";
     auto oldVault = oldParent + L"\\Backups";
-    newVault = upgrade.path + L"\\The Sims 1 Catalog Curator\\Backups";
+    auto newParent = upgrade.path + L"\\The Sims 1 Catalog Curator";
+    newVault = newParent + L"\\Backups";
     scbackup::mkdir(oldParent);
     scbackup::mkdir(oldVault);
     std::wstring source = upgrade.path + L"\\chair.iff", sibling = oldParent + L"\\settings.txt";
     auto original = iff(1), other = iff(2);
     scbackup::writeChecked(sibling, other);
     auto stored = scbackup::store(oldVault, source, original);
-    {
-        scbackup::File busy(CreateFileW(oldVault.c_str(),
-                                        FILE_READ_ATTRIBUTES,
-                                        FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                        nullptr,
-                                        OPEN_EXISTING,
-                                        FILE_FLAG_BACKUP_SEMANTICS,
-                                        nullptr));
-        assert(busy.h != INVALID_HANDLE_VALUE);
-        assert(scbackup::rootAt(upgrade.path) == oldVault && scbackup::read(stored) == original);
-    }
+    // Occupy the destination with a file so the vault rename must fail.
+    scbackup::mkdir(newParent);
+    scbackup::writeChecked(newVault, other);
+    assert(scbackup::rootAt(upgrade.path) == oldVault);
+    assert(scbackup::read(stored) == original && scbackup::read(newVault) == other);
+    assert(DeleteFileW(scbackup::longPath(newVault).c_str()));
     assert(scbackup::rootAt(upgrade.path) == newVault && !scbackup::directory(oldVault));
     auto moved = find(newVault, newVault + stored.substr(oldVault.size()));
     assert(moved.source == source && scbackup::read(moved.path) == original);
@@ -110,7 +106,8 @@ static void verifyVaultLocation() {
     assert(scfiles::missing(collision) && scbackup::read(unrelated) == original);
     assert(scbackup::rootAt(upgrade.path) == newVault &&
            scmanagewin::inventory(newVault).records.size() == 2);
-    puts("PASS: renamed vault, locked-folder retry, mixed-folder migration and collision safety");
+    puts("PASS: renamed vault, blocked-destination retry, mixed-folder migration and collision "
+         "safety");
 }
 int wmain() {
     try {
