@@ -1,6 +1,6 @@
 # Architecture and ownership
 
-This describes v1.0.0-prerelease3. Earlier release decisions are in
+This describes v1.0.0-prerelease4. Earlier release decisions are in
 [CHANGELOG.md](CHANGELOG.md) and [DESIGN_NOTES.md](DESIGN_NOTES.md).
 
 ## Module boundaries
@@ -10,7 +10,7 @@ This describes v1.0.0-prerelease3. Earlier release decisions are in
 | Entry point | `source/app.cpp` | Initialize the UI/COM apartment and run the Windows message loop. |
 | Main window | `main_state.hpp`, `main_browser.hpp`, `main_commands.hpp`, `main_window.hpp` | Own state, discover/select/preview, dispatch explicit actions, and route native messages respectively. |
 | Popups | `editor.hpp`, `object_viewer.hpp`, `surface_*`, `presets_ui.hpp`, `*_ui.hpp` | Own each popup's controls and editing/viewing state. |
-| Portable models | `catalog.hpp`, `surfaces.hpp`, `presets.hpp`, `object_ids.hpp`, `id_repair.hpp` | Validate and propose changes without opening Windows dialogs. |
+| Portable models | `catalog.hpp`, `surfaces.hpp`, `wall_angles.hpp`, `floor_views.hpp`, `surface_filter.hpp`, `content_inventory.hpp`, `presets.hpp`, `object_ids.hpp`, `id_repair.hpp` | Validate and propose changes without opening Windows dialogs. |
 | Graphics/container | `renderer.hpp`, `graphics_only.hpp`, `iff_writer.hpp`, `image_export.hpp` | Decode stored resources, assemble images and create validated output bytes. |
 | Policies | `*_policy.hpp`, `folder_scan.hpp`, `folder_readonly.hpp` | Define bounded discovery, reviewed operations and retention rules independently of the GUI. |
 | Windows adapters | `windows_file_actions.hpp`, `windows_readonly.hpp`, `*_windows.hpp`, `backup_store.hpp` | Perform native operations, verify results and enforce recovery/revalidation rules. |
@@ -86,6 +86,14 @@ dynamic layers remain unavailable; no object scripts or game initialization run.
 An IFF with DGRP groups and no active OBJD can enter explicitly labeled read-only
 graphics mode. Inactive XXXX chunks are never restored as definitions. Viewing and
 image export do not establish that such a file is independently functional in game.
+
+A wall-angle draft belongs to one standalone wall viewer's original file snapshot.
+The portable writer replaces only the selected SPR# frame packets and verifies the
+output against the staged previews. The editor's owned viewer applies angle changes
+to the editor's working bytes, so its Save combines them with pending catalog edits.
+Disk writes use the backup adapter and compare against the original file snapshot.
+Windows PNG import is limited to the stored frame dimensions and uses the built-in
+[Windows Imaging Component](https://learn.microsoft.com/en-us/windows/win32/wic/-wic-about-windows-imaging-codec).
 
 ## Validation boundaries
 

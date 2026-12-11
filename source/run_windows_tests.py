@@ -17,6 +17,7 @@ SELF_CONTAINED = {
     "verify_folder_readonly_windows",
     "verify_readonly_windows",
     "verify_backup_management_windows",
+    "verify_content_inventory_windows",
 }
 
 

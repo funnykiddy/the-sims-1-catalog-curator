@@ -122,6 +122,7 @@ inline void create(State* s) {
         tools, MF_STRING, ClearAllReadOnly, L"Clear read-only on all .iff files in folder…");
     AppendMenuW(tools, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(tools, MF_STRING, FindIDs, L"Find object-ID conflicts…");
+    AppendMenuW(tools, MF_STRING, ExportContentInventory, L"Export Content Inventory…");
     AppendMenuW(tools, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(tools, MF_STRING, ManagePresets, L"Manage presets…");
     AppendMenuW(tools, MF_STRING, Backups, L"Manage backups…");
@@ -177,6 +178,11 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == selectionMessage) {
             if (!s->loading && !s->action)
                 syncSelection(s);
+            return 0;
+        }
+        if (msg == scsurfaceview::surfaceSavedMessage) {
+            if (!s->action && !s->archive && s->kind != sccontent::Kind::Objects)
+                refresh(s);
             return 0;
         }
         if (msg == WM_INITMENUPOPUP) {

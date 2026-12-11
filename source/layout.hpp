@@ -325,10 +325,16 @@ enum SurfaceViewer {
     SurfaceFrame,
     SurfaceTitle,
     SurfaceStatus,
+    SurfaceRegenerate,
+    SurfaceImportAngle,
+    SurfaceImportScaled,
+    SurfaceSaveAngles,
+    SurfaceDiscardAngles,
     SurfaceCanvas,
     SurfaceViewerCount
 };
-inline std::array<Rect, SurfaceViewerCount> surfaceViewer(int w, int h) {
+inline std::array<Rect, SurfaceViewerCount>
+surfaceViewer(int w, int h, bool editable = false, bool wall = true) {
     std::array<Rect, SurfaceViewerCount> r{};
     r[SurfaceFar] = {12, 10, 60, 28};
     r[SurfaceMedium] = {80, 10, 80, 28};
@@ -340,7 +346,18 @@ inline std::array<Rect, SurfaceViewerCount> surfaceViewer(int w, int h) {
     r[SurfaceFrame] = {80, 44, 242, 28};
     r[SurfaceTitle] = {338, 48, w - 350, 22};
     r[SurfaceStatus] = {12, h - 28, w - 24, 22};
-    r[SurfaceCanvas] = {0, 84, w, h - 124};
+    int top = 84;
+    if (editable) {
+        r[SurfaceRegenerate] = {12, 80, 154, 28};
+        if (wall) {
+            r[SurfaceImportAngle] = {174, 80, 143, 28};
+            r[SurfaceImportScaled] = {325, 80, 114, 28};
+        }
+        r[SurfaceSaveAngles] = {wall ? 447 : 174, 80, 101, 28};
+        r[SurfaceDiscardAngles] = {wall ? 556 : 283, 80, 66, 28};
+        top = 118;
+    }
+    r[SurfaceCanvas] = {0, top, w, h - top - 40};
     return r;
 }
 enum Editor {

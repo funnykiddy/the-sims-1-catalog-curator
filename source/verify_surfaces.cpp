@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #include "surfaces.hpp"
+#include "wall_angles.hpp"
+#include "floor_views.hpp"
 #include "image_export.hpp"
 #include "sha256.hpp"
 #include "file_organization.hpp"
@@ -62,42 +64,190 @@ static scwrite::Resource palette(uint32_t version = 1) {
     p.data.insert(p.data.end(), {0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255});
     return p;
 }
-static scwrite::Resource legacy(uint16_t id, uint32_t version = 504, bool big = false) {
+static void wallWord(Bytes& bytes, uint32_t value, int length, bool big) {
+    if (big)
+        for (int i = length - 1; i >= 0; i--)
+            bytes.push_back(uint8_t(value >> (8 * i)));
+    else
+        scwrite::le(bytes, value, length);
+}
+static scwrite::Resource
+legacyFrames(uint16_t id, const std::vector<Bytes>& frames, uint32_t version, bool big) {
     auto r = scwrite::newResource("SPR#", id, 16, "Wall pixels");
-    auto put = [&](Bytes& b, uint32_t v, int n) {
-        if (big)
-            for (int i = n - 1; i >= 0; i--)
-                b.push_back(uint8_t(v >> (8 * i)));
-        else
-            scwrite::le(b, v, n);
-    };
-    put(r.data, version, 4);
-    put(r.data, 3, 4);
-    put(r.data, 0, 4);
-    std::vector<Bytes> frames;
-    for (int i = 0; i < 3; i++) {
-        Bytes b;
-        put(b, 0, 4);
-        put(b, 2, 2);
-        put(b, 3, 2);
-        b.insert(b.end(), {0, 0, 4, 8, 3, 3, 1, 2, 3, 0, 9, 1, 5, 0});
-        frames.push_back(b);
-    }
+    wallWord(r.data, version, 4, big);
+    wallWord(r.data, uint32_t(frames.size()), 4, big);
+    wallWord(r.data, 0, 4, big);
     if (version != 1001) {
-        uint32_t p = 24;
+        auto p = uint32_t(12 + 4 * frames.size());
         for (auto& b : frames) {
-            put(r.data, p, 4);
+            wallWord(r.data, p, 4, big);
             p += uint32_t(b.size());
         }
         for (auto& b : frames)
             r.data.insert(r.data.end(), b.begin(), b.end());
     } else
         for (auto& b : frames) {
-            put(r.data, 1001, 4);
-            put(r.data, uint32_t(b.size()), 4);
+            wallWord(r.data, 1001, 4, big);
+            wallWord(r.data, uint32_t(b.size()), 4, big);
             r.data.insert(r.data.end(), b.begin(), b.end());
         }
     return r;
+}
+static scwrite::Resource legacy(uint16_t id, uint32_t version = 504, bool big = false) {
+    Bytes b(4);
+    wallWord(b, 2, 2, big);
+    wallWord(b, 3, 2, big);
+    b.insert(b.end(), {0, 0, 4, 8, 3, 3, 1, 2, 3, 0, 9, 1, 5, 0});
+    return legacyFrames(id, {b, b, b}, version, big);
+}
+static scwrite::Resource patternedWallSprite(int zoom, uint32_t version, bool big) {
+    int width = 16 << (zoom - 1), height = 232 >> (3 - zoom);
+    std::vector<Bytes> frames;
+    for (int side = 0; side < 2; side++) {
+        int canvas = height + width / 2 + 2;
+        Bytes frame(4, 0x12);
+        wallWord(frame, canvas, 2, big);
+        wallWord(frame, width, 2, big);
+        frame.insert(frame.end(), {0, 16});
+        for (int y = 0; y < canvas; y++) {
+            int start = width, end = 0;
+            for (int x = 0; x < width; x++) {
+                int top = 2 + (side ? x + 1 : width - 1 - x) / 2;
+                if (y >= top && y < top + height) {
+                    start = std::min(start, x);
+                    end = x + 1;
+                }
+            }
+            if (start == width)
+                frame.insert(frame.end(), {9, 1});
+            else {
+                frame.insert(frame.end(), {4, uint8_t(start ? 8 : 6)});
+                if (start)
+                    frame.insert(frame.end(), {1, uint8_t(start)});
+                frame.insert(frame.end(), {2, uint8_t(end - start), 128, 0});
+            }
+        }
+        frame.insert(frame.end(), {5, 0, 0x89, 0xab});
+        frames.push_back(frame);
+    }
+    Bytes flat(4);
+    wallWord(flat, height, 2, big);
+    wallWord(flat, 2 * width, 2, big);
+    for (int y = 0; y < height; y++) {
+        flat.insert(flat.end(), {4, uint8_t(2 * width + 4), 3, uint8_t(2 * width)});
+        for (int x = 0; x < 2 * width; x++)
+            flat.push_back((x / 3 + y / 7) % 2 ? 220 : 36);
+    }
+    flat.insert(flat.end(), {5, 0, 0x98});
+    return legacyFrames(
+        scsurface::wallSpriteId(zoom), {frames[0], frames[1], flat, flat}, version, big);
+}
+static void verifyWallAngles(uint32_t version, bool big) {
+    using scsurface::Kind;
+    auto gray = palette();
+    gray.data.resize(16);
+    gray.data[4] = 0;
+    gray.data[5] = 1;
+    for (unsigned i = 0; i <= 255; i++)
+        gray.data.insert(gray.data.end(), 3, uint8_t(i));
+    auto other = scwrite::newResource("XXXX", 1, 0, "Opaque content");
+    other.data = {7, 3, 1};
+    auto resources = std::vector<scwrite::Resource>{strings(),
+                                                    gray,
+                                                    patternedWallSprite(1, version, big),
+                                                    patternedWallSprite(2, version, big),
+                                                    patternedWallSprite(3, version, big),
+                                                    other};
+    const auto input = file(resources);
+    const scsurface::Document original(input, Kind::Walls);
+    const scsurface::Frame left{2049, 0, 3, true};
+    const auto stored = original.image(left);
+    scwall::Draft draft(original);
+    draft.import(left, stored);
+    assert(!draft.count() && draft.build() == input);
+
+    sc::Image png(stored.w, stored.h);
+    // Opaque background is masked out. Non-gray RGB must use the existing palette.
+    std::fill(png.px.begin(), png.px.end(), sc::Pixel{126, 186, 150, 255});
+    draft.import(left, png);
+    assert(draft.count() == 1);
+    auto preview = draft.preview(left);
+    assert(preview);
+    auto opaque = std::find_if(preview->px.begin(), preview->px.end(), [](auto p) { return p.a; });
+    assert(opaque != preview->px.end() && scwall::equal(*opaque, {154, 154, 154, 255}));
+    fails([&] { draft.import(left, sc::Image(1, 1)); });
+    fails([&] { draft.import(left, sc::Image(stored.w, stored.h)); });
+    fails([&] { draft.import({2049, 2, 3, true}, png); });
+    assert(draft.count() == 1);
+
+    scsurface::Document imported(draft.build(), Kind::Walls);
+    const auto& oldSprite = *scwall::resource(original, "SPR#", 2049);
+    const auto& newSprite = *scwall::resource(imported, "SPR#", 2049);
+    scsurface::Legacy oldInfo(oldSprite), newInfo(newSprite);
+    assert(newInfo.version == version && newInfo.big == big && newInfo.palette == oldInfo.palette);
+    for (size_t i = 1; i < oldInfo.frames.size(); i++) {
+        auto a = oldInfo.frames[i], b = newInfo.frames[i];
+        assert(Bytes(oldSprite.begin() + a.begin, oldSprite.begin() + a.end) ==
+               Bytes(newSprite.begin() + b.begin, newSprite.begin() + b.end));
+    }
+    auto location = newInfo.frames.front();
+    assert(newSprite[location.begin + 9] == 16 && newSprite[location.end - 2] == 0x89 &&
+           newSprite[location.end - 1] == 0xab);
+    for (const auto& chunk : resources)
+        if (chunk.type() != "SPR#" || chunk.id() != 2049)
+            assert(chunk.data == *scwall::resource(imported, chunk.type().c_str(), chunk.id()));
+
+    scwall::Draft scaled(original);
+    const scsurface::Frame right{2049, 1, 3, true};
+    scaled.import(right, png);
+    // Transparent padding and unrelated background RGB must not darken the wall.
+    for (size_t i = 0; i < png.px.size(); ++i)
+        if (!stored.px[i].a)
+            png.px[i] = {0, 0, 0, 0};
+    scaled.importScaled(left.index, png);
+    assert(scaled.count() == 4 && scaled.preview(right));
+    scsurface::Document scaledWall(scaled.build(), Kind::Walls);
+    for (int zoom = 1; zoom <= 3; zoom++) {
+        scsurface::Frame frame{scsurface::wallSpriteId(zoom), 0, zoom, true};
+        auto before = original.image(frame), after = scaledWall.image(frame);
+        assert(scaled.preview(frame));
+        for (size_t i = 0; i < before.px.size(); i++) {
+            assert(before.px[i].a == after.px[i].a);
+            if (after.px[i].a)
+                assert(scwall::equal(after.px[i], {154, 154, 154, 255}));
+        }
+    }
+    auto scaledBytes = scaledWall.original;
+    fails([&] { scaled.importScaled(left.index, sc::Image(1, 1)); });
+    assert(scaled.build() == scaledBytes);
+
+    draft.regenerate();
+    assert(draft.count() == 6);
+    scsurface::Document regenerated(draft.build(), Kind::Walls);
+    for (const auto& chunk : resources)
+        if (chunk.type() != "SPR#")
+            assert(chunk.data == *scwall::resource(regenerated, chunk.type().c_str(), chunk.id()));
+    for (const auto& frame : original.frames()) {
+        auto before = original.image(frame), after = regenerated.image(frame);
+        assert(before.w == after.w && before.h == after.h);
+        for (size_t i = 0; i < before.px.size(); i++) {
+            assert(before.px[i].a == after.px[i].a);
+            if (frame.index >= 2)
+                assert(scwall::equal(before.px[i], after.px[i]));
+        }
+    }
+    assert(original.original == input);
+
+    if (version == 504) {
+        resources[3] = legacy(1793);
+        const scsurface::Document unusual(file(resources), Kind::Walls);
+        scwall::Draft partial(unusual);
+        partial.import(left, png);
+        fails([&] { partial.regenerate(); });
+        assert(partial.count() == 1 && partial.preview(left));
+        fails([&] { partial.importScaled(left.index, png); });
+        assert(partial.count() == 1 && partial.preview(left));
+    }
 }
 static scwrite::Resource modern(uint16_t id) {
     auto r = scwrite::newResource("SPR2", id, 16, "Floor pixels");
@@ -115,6 +265,95 @@ static scwrite::Resource modern(uint16_t id) {
     scwrite::le(r.data, 0x8001, 2);
     scwrite::le(r.data, 0xa000, 2);
     return r;
+}
+static scwrite::Resource floorSprite(int zoom, uint32_t version) {
+    auto r = scwrite::newResource("SPR2", scfloor::spriteId(zoom), 16, "Floor pixels");
+    scwrite::le(r.data, version);
+    scwrite::le(r.data, version == 1000 ? 2 : 0);
+    scwrite::le(r.data, version == 1000 ? 0 : 2);
+    if (version == 1000)
+        r.data.resize(20);
+    for (int index = 0; index < 2; index++) {
+        int w = 2 << zoom, h = 1 << zoom;
+        Bytes frame;
+        scwrite::le(frame, w, 2);
+        scwrite::le(frame, h, 2);
+        scwrite::le(frame, 7);
+        scwrite::le(frame, 0, 2);
+        scwrite::le(frame, 0, 2);
+        scwrite::le(frame, 7, 2);
+        scwrite::le(frame, 11, 2);
+        for (int y = 0; y < h; y++) {
+            int inset = 2 * std::min(y, h - 1 - y);
+            int length = w - 2 * inset;
+            scwrite::le(frame, 6 + 3 * length, 2);
+            scwrite::le(frame, 0x6000 | inset, 2);
+            scwrite::le(frame, 0x4000 | length, 2);
+            for (int x = 0; x < length; x++) {
+                auto color = uint8_t(zoom == 3 && index == 0 ? 1 : 3);
+                frame.insert(frame.end(), {uint8_t(x + y), color, uint8_t(x == 0 ? 15 : 31)});
+            }
+        }
+        scwrite::le(frame, 0xa000, 2);
+        frame.push_back(0x9d);
+        if (version == 1000) {
+            auto offset = uint32_t(r.data.size());
+            for (int byte = 0; byte < 4; byte++)
+                r.data[12 + 4 * index + byte] = uint8_t(offset >> (8 * byte));
+        } else {
+            scwrite::le(r.data, 1001);
+            scwrite::le(r.data, uint32_t(frame.size()));
+        }
+        r.data.insert(r.data.end(), frame.begin(), frame.end());
+    }
+    return r;
+}
+static void verifyFloorScaling(uint32_t version) {
+    using scsurface::Kind;
+    auto input = file({strings(),
+                       palette(0),
+                       floorSprite(1, version),
+                       floorSprite(2, version),
+                       floorSprite(3, version)});
+    const scsurface::Document original(input, Kind::Floors);
+    auto frames = original.frames();
+    assert(scfloor::supports(frames, 0) && !scfloor::supports(frames, 2));
+    scfloor::Draft draft(original);
+    draft.regenerate(0);
+    assert(draft.count() == 2);
+    draft.regenerate(1);
+    assert(draft.count() == 2);
+    fails([&] { draft.regenerate(2); });
+    assert(draft.count() == 2);
+    scsurface::Document updated(draft.build(), Kind::Floors);
+    sc::Iff iff(original.original);
+    for (const auto& frame : frames) {
+        auto old = original.image(frame), edited = updated.image(frame);
+        assert(old.depth == edited.depth);
+        assert(old.w == edited.w && old.h == edited.h);
+        for (size_t i = 0; i < old.px.size(); ++i) {
+            assert(old.px[i].a == edited.px[i].a);
+            if (frame.index == 0 && frame.zoom < 3 && old.px[i].a)
+                assert(edited.px[i].r == 255 && edited.px[i].b == 0);
+            else
+                assert(scfilter::equal(old.px[i], edited.px[i]));
+        }
+    }
+    for (size_t i = 0; i < original.resources.size(); ++i) {
+        const auto& a = original.resources[i];
+        const auto& b = updated.resources[i];
+        assert(a.data.size() == b.data.size());
+        if (a.type() != "SPR2" || a.id() == scfloor::spriteId(3)) {
+            assert(a.data == b.data);
+            continue;
+        }
+        sc::SpriteColorMap map;
+        sc::decodeFrame(iff, a.id(), 0, sc::imagePixelBudget, false, &map);
+        std::set<size_t> colors(map.offsets.begin(), map.offsets.end());
+        for (size_t pos = 0; pos < a.data.size(); ++pos)
+            if (!colors.count(pos))
+                assert(a.data[pos] == b.data[pos]);
+    }
 }
 static Bytes wall(int16_t format = -3, uint32_t version = 504, bool big = false, uint32_t pal = 1) {
     auto extra = scwrite::newResource("ZZZZ", 77, 3, "Preserve opaque bytes");
@@ -179,6 +418,23 @@ struct FakeMove {
     }
 };
 int main(int argc, char** argv) {
+    sc::Image stripes(16, 8), coarse(4, 2);
+    for (size_t i = 0; i < stripes.px.size(); ++i)
+        stripes.px[i] = {uint8_t(i % 2 ? 255 : 0), 0, 0, 255};
+    std::fill(coarse.px.begin(), coarse.px.end(), sc::Pixel{0, 0, 0, 255});
+    auto filtered = scfilter::scale(stripes, coarse);
+    for (int x : {1, 2})
+        assert(filtered.px[x].r >= 126 && filtered.px[x].r <= 129);
+    verifyFloorScaling(1000);
+    verifyFloorScaling(1001);
+    puts("PASS: bicubic downsampling averages fine detail; SPR2 floor zooms reuse Near colors and "
+         "preserve other frames, alpha, depth and placement");
+    verifyWallAngles(504, false);
+    verifyWallAngles(1000, true);
+    verifyWallAngles(1001, false);
+    puts("PASS: six regenerated wall frames, single-view and scaled imports, palette and "
+         "transparency, untouched sprite payloads, preserved packet markers and atomic draft "
+         "failure");
     using sccontent::Kind;
     for (auto version : {504u, 1000u, 1001u})
         for (bool big : {false, true})

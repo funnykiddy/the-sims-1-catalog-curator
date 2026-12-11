@@ -115,14 +115,18 @@ write(const Review& review, const std::string& bytes, bool csv, bool confirmed =
         throw;
     }
 }
-inline bool save(HWND owner, const std::string& bytes, bool csv) {
+inline bool save(HWND owner,
+                 const std::string& bytes,
+                 bool csv,
+                 const wchar_t* name = nullptr,
+                 const wchar_t* title = nullptr) {
     std::vector<wchar_t> path(32768);
-    auto suggested = csv ? L"Object-ID-inventory.csv" : L"Object-ID-inventory.txt";
-    wcscpy(path.data(), suggested);
+    auto suggested = name ? name : csv ? L"Object-ID-inventory.csv" : L"Object-ID-inventory.txt";
+    std::copy_n(suggested, std::min(wcslen(suggested), path.size() - 1), path.data());
     OPENFILENAMEW o{};
     o.lStructSize = sizeof(o);
     o.hwndOwner = owner;
-    o.lpstrTitle = L"Export complete object-ID inventory";
+    o.lpstrTitle = title ? title : L"Export complete object-ID inventory";
     o.lpstrFile = path.data();
     o.nMaxFile = DWORD(path.size());
     o.lpstrFilter = csv ? L"CSV report (*.csv)\0*.csv\0\0" : L"Text report (*.txt)\0*.txt\0\0";
@@ -140,7 +144,7 @@ inline bool save(HWND owner, const std::string& bytes, bool csv) {
         auto question = L"Replace this report file?\n\n" + review.path;
         int answer = MessageBoxW(owner,
                                  question.c_str(),
-                                 L"Export object-ID inventory",
+                                 title ? title : L"Export object-ID inventory",
                                  MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION);
         if (!IsWindow(owner) || answer != IDYES)
             return false;

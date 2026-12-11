@@ -184,11 +184,18 @@ inline uint16_t word(const Bytes& b, size_t p) {
     Reader r(b, p);
     return r.u16();
 }
+struct SpriteColorMap {
+    static constexpr size_t absent = size_t(-1);
+    uint32_t palette = 0;
+    uint16_t transparent = 0;
+    std::vector<size_t> offsets;
+};
 inline Image decodeFrame(const Iff& iff,
                          uint32_t id,
                          uint32_t frame,
                          size_t pixelBudget = imagePixelBudget,
-                         bool omitTransparent = false) {
+                         bool omitTransparent = false,
+                         SpriteColorMap* colorMap = nullptr) {
     auto sp = iff.get("SPR2", id);
     require(sp, "SPR2 resource missing (SPR# and external resources are not supported yet)");
     Reader r(*sp);
@@ -218,7 +225,7 @@ inline Image decodeFrame(const Iff& iff,
     size_t pixels = imagePixels(w, h);
     uint32_t flags = header.u32();
     uint16_t framePal = header.u16();
-    header.u16();
+    uint16_t transparent = header.u16();
     header.i16();
     header.i16();
     if (version == 1001 && framePal != 0 && framePal != 0xa3a3)
@@ -261,6 +268,7 @@ inline Image decodeFrame(const Iff& iff,
                 require(op == 1 || op == 2 || op == 6, "Unsupported SPR2 pixel packet");
                 for (int i = 0; i < count; i++, x++) {
                     uint8_t z = op == 6 ? 0 : row.u8();
+                    auto offset = row.p;
                     uint8_t index = row.u8(), alpha = op == 2 ? row.u8() : 31;
                     require(alpha <= 31, "Invalid SPR2 alpha");
                     require(index < n, "Palette index outside range");
@@ -272,6 +280,8 @@ inline Image decodeFrame(const Iff& iff,
                                         (*pal)[18 + 3 * index],
                                         uint8_t((alpha * 255 + 15) / 31)};
                         image->depth[p] = (flags & 2) ? z : 0;
+                        if (colorMap && alpha)
+                            colorMap->offsets[p] = offset;
                     }
                 }
                 if ((op == 2 || op == 6) && (count & 1))
@@ -287,6 +297,8 @@ inline Image decodeFrame(const Iff& iff,
         return {};
     require(pixels <= pixelBudget, "Sprite exceeds the preview pixel budget");
     Image out(w, h);
+    if (colorMap)
+        *colorMap = {palette, transparent, std::vector<size_t>(pixels, SpriteColorMap::absent)};
     walk(&out);
     return out;
 }

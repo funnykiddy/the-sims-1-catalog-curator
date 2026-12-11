@@ -6,6 +6,8 @@
 #undef NDEBUG
 #endif
 #include "backup_management_windows.hpp"
+#include "image_export.hpp"
+#include "wall_angles_windows.hpp"
 #include <cassert>
 #include <filesystem>
 #include <functional>
@@ -109,9 +111,41 @@ static void verifyVaultLocation() {
     puts("PASS: renamed vault, blocked-destination retry, mixed-folder migration and collision "
          "safety");
 }
+static void verifyWallAngleIo() {
+    scfiles::ComSession apartment;
+    assert(SUCCEEDED(apartment.hr));
+    Temp temp;
+    auto png = temp.path + L"\\angle-中文.png";
+    sc::Image image(2, 2);
+    image.px = {{199, 88, 22, 255}, {22, 127, 199, 128}, {0, 0, 0, 0}, {44, 55, 66, 255}};
+    scbackup::writeChecked(png, scimageexport::png(image));
+    auto decoded = scwallwin::readPng(png, 2, 2);
+    assert(decoded.w == 2 && decoded.h == 2);
+    assert(std::equal(image.px.begin(), image.px.end(), decoded.px.begin(), scwall::equal));
+    fails([&] { scwallwin::readPng(png, 2, 3); });
+    auto wrong = temp.path + L"\\wrong.png";
+    scbackup::writeChecked(wrong, sc::nativeBitmap(image));
+    fails([&] { scwallwin::readPng(wrong, 2, 2); });
+
+    auto wall = temp.path + L"\\wall.wll", vault = temp.path + L"\\vault";
+    const auto before = iff(1), after = iff(2);
+    scbackup::mkdir(vault);
+    scbackup::writeChecked(wall, before);
+    assert(SetFileAttributesW(wall.c_str(), FILE_ATTRIBUTE_READONLY));
+    fails([&] { scwallwin::save(wall, before, after, vault); });
+    assert(scbackup::read(wall) == before && scmanagewin::inventory(vault).records.empty());
+    assert(SetFileAttributesW(wall.c_str(), FILE_ATTRIBUTE_NORMAL));
+    auto saved = scwallwin::save(wall, before, after, vault);
+    assert(saved.changed && scbackup::read(saved.backup) == before &&
+           scbackup::read(wall) == after);
+    fails([&] { scwallwin::save(wall, before, iff(3), vault); });
+    assert(scbackup::read(wall) == after && scmanagewin::inventory(vault).records.size() == 1);
+    puts("PASS: native PNG import, reviewed wall save, verified backup and stale edit refusal");
+}
 int wmain() {
     try {
         verifyVaultLocation();
+        verifyWallAngleIo();
         Temp temp;
         auto vault = temp.path + L"\\Backups", objects = temp.path + L"\\Objects",
              source = objects + L"\\chair.iff";

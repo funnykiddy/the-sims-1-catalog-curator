@@ -148,12 +148,21 @@ int main() {
     for (int w : {634, 784, 944, 1904, 3824})
         for (int h : {341, 541, 1001, 2101}) {
             Rect client{0, 0, w, h};
-            auto a = surfaceViewer(w, h);
-            for (auto r : a)
-                assert(r.w > 0 && r.h > 0 && contains(client, r));
-            for (size_t i = 0; i < a.size(); i++)
-                for (size_t j = 0; j < i; j++)
-                    assert(!intersects(a[i], a[j]));
+            for (int mode = 0; mode < 3; mode++) {
+                auto a = surfaceViewer(w, h, mode != 0, mode == 1);
+                for (size_t i = 0; i < a.size(); i++) {
+                    auto r = a[i];
+                    if ((!mode && i >= SurfaceRegenerate && i <= SurfaceDiscardAngles) ||
+                        (mode == 2 && (i == SurfaceImportAngle || i == SurfaceImportScaled))) {
+                        assert(r.w == 0 && r.h == 0);
+                        continue;
+                    }
+                    assert(r.w > 0 && r.h > 0 && contains(client, r));
+                    for (size_t j = 0; j < i; j++)
+                        if (a[j].w > 0)
+                            assert(!intersects(r, a[j]));
+                }
+            }
         }
     for (int w : {884, 944, 1264, 1904, 3824})
         for (int h : {621, 681, 1001, 2101}) {

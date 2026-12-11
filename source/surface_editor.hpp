@@ -30,6 +30,7 @@ struct State {
     HWND nameLabel = nullptr, priceLabel = nullptr, languageLabel = nullptr, priceNote = nullptr,
          descriptionLabel = nullptr, previewLabel = nullptr;
     std::unique_ptr<scsurface::Document> doc;
+    sc::Bytes imageEdits;
     std::wstring path;
     std::vector<uint8_t> languages;
     std::map<uint8_t, Draft> originals, staged;
@@ -144,6 +145,8 @@ inline void create(State* s) {
     s->initial = false;
 }
 inline void save(State* s) {
+    sc::require(!scsurfaceview::hasStagedImages(s->viewer, s->hwnd),
+                "Apply or discard the staged images in the viewer before saving.");
     stage(s);
     bool allText = SendMessageW(s->allText, BM_GETCHECK, 0, 0) == BST_CHECKED,
          allPrice = SendMessageW(s->allPrice, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -166,7 +169,9 @@ inline void save(State* s) {
                            narrow(value.description, cp),
                            scsurface::price(narrow(value.cost, 1252))});
     }
-    auto updated = s->doc->edit(changes);
+    auto updated = s->imageEdits.empty()
+                       ? s->doc->edit(changes)
+                       : scsurface::Document(s->imageEdits, s->doc->kind).edit(changes);
     bool readOnly = SendMessageW(s->readonly, BM_GETCHECK, 0, 0) == BST_CHECKED;
     scfiles::LockedIff file(s->path);
     auto result = scfiles::replaceBytes(file, s->doc->original, updated, readOnly);
@@ -225,12 +230,22 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (id == View) {
-                if (IsWindow(s->viewer)) {
+                if (scsurfaceview::viewerState(s->viewer) &&
+                    GetWindow(s->viewer, GW_OWNER) == hwnd) {
                     ShowWindow(s->viewer, SW_SHOWNORMAL);
                     SetForegroundWindow(s->viewer);
-                } else
+                } else {
+                    auto apply = [s](sc::Bytes images) {
+                        s->imageEdits = std::move(images);
+                        s->dirty = true;
+                        SetWindowTextW(s->note,
+                                       L"Images staged. Save to write the file and keep a "
+                                       L"recovery copy.");
+                    };
+                    const auto& bytes = s->imageEdits.empty() ? s->doc->original : s->imageEdits;
                     s->viewer =
-                        scsurfaceview::show(hwnd, s->doc->original, s->doc->kind, text(s->name));
+                        scsurfaceview::show(hwnd, bytes, s->doc->kind, text(s->name), L"", apply);
+                }
                 return 0;
             }
             if (id == Export) {
@@ -248,10 +263,11 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (msg == WM_CLOSE) {
-            if (s->dirty && MessageBoxW(hwnd,
-                                        L"Discard your unsaved edits?",
-                                        L"Close wall/floor editor?",
-                                        MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
+            if ((s->dirty || scsurfaceview::hasStagedImages(s->viewer, hwnd)) &&
+                MessageBoxW(hwnd,
+                            L"Discard your unsaved edits?",
+                            L"Close wall/floor editor?",
+                            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
                 return 0;
             DestroyWindow(hwnd);
             return 0;

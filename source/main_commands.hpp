@@ -10,6 +10,7 @@
 #include "backup_manager.hpp"
 #include "help_about.hpp"
 #include "object_ids_ui.hpp"
+#include "content_inventory_ui.hpp"
 #include "surface_editor.hpp"
 #include "file_organization_windows.hpp"
 #include "selected_files_ui.hpp"
@@ -138,6 +139,10 @@ inline void command(State* s, int id) {
             refresh(s);
         return;
     }
+    if (id == ExportContentInventory) {
+        scinventoryui::show(s->hwnd, s->archive ? L"" : s->root);
+        return;
+    }
     if (id == CreateFolder) {
         sc::require(!s->archive && !s->current.empty(), "Open a folder first");
         auto parent = s->current;
@@ -155,7 +160,8 @@ inline void command(State* s, int id) {
             scsurfaceview::show(s->hwnd,
                                 s->selectedBytes,
                                 s->kind,
-                                scfiles::basename(s->items[size_t(s->selected)].name));
+                                scfiles::basename(s->items[size_t(s->selected)].name),
+                                s->archive ? L"" : s->selectedPath);
             return;
         }
         sc::require(s->doc != nullptr || s->graphics != nullptr, "This object cannot be previewed");

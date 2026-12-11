@@ -3,7 +3,7 @@
 An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
 Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
-Version: `v1.0.0-prerelease3` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
+Version: `v1.0.0-prerelease4` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
 > **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 
@@ -18,8 +18,11 @@ Version: `v1.0.0-prerelease3` · License: MPL-2.0 · Release history: [CHANGELOG
 - [Categorization presets](#categorization-presets)
 - [Interactions editor](#interactions-editor)
 - [Object viewer and image export](#object-viewer-and-image-export)
+- [Editing angled wall views](#editing-angled-wall-views)
+- [Regenerating smaller floor views](#regenerating-smaller-floor-views)
 - [Thumbnails](#thumbnails)
 - [Find object-ID conflicts](#find-object-id-conflicts)
+- [Export Content Inventory](#export-content-inventory)
 - [Compare and fix object-ID conflicts](#compare-and-fix-object-id-conflicts)
 - [Backups and recovery](#backups-and-recovery)
 - [Batch read-only attributes](#batch-read-only-attributes)
@@ -43,6 +46,8 @@ Developer documents: [CONTRIBUTING.md](CONTRIBUTING.md) (setup and checks) · [A
 - Scan folders for duplicate 32-bit object GUIDs, then compare objects and apply reviewed repairs.
 - Verified external backups, a backup manager and undo for every content change.
 - Read-only browsing of FAR archives, with extraction of standalone IFFs.
+- Regenerate angled wall views, import PNGs, and rebuild smaller floor views from Near artwork.
+- Export a content inventory CSV for loose files and supported FAR entries.
 - Built-in searchable help (**F1**).
 
 Browsing, viewing and scanning never modify IFFs. Unrecognized bits and fields are preserved on save.
@@ -74,9 +79,10 @@ The main window starts at 800 × 600 logical pixels and is resizable. Windows an
 | Action | Writes to the IFF? | Backup created? |
 | --- | --- | --- |
 | Browse, filter, view objects, export images | No | n/a |
-| Scan for ID conflicts, export conflict reports | No (writes only the chosen report file) | n/a |
+| Scan for ID conflicts or export a content inventory | No (writes only the chosen report file) | n/a |
 | Save object (catalog data, interactions) | Yes | Yes |
 | Save thumbnail | Yes | Yes |
+| Save wall angles or floor images | Yes (writes the `.wll` or `.flr`) | Yes |
 | Apply reviewed ID repairs | Yes | Yes |
 | Restore a backup | Yes | Yes (current file saved first, as an undo copy) |
 | Clear / set read-only on all IFFs | Windows attribute only | No |
@@ -236,6 +242,27 @@ Click **Export image…**, choose a filename and either PNG or Windows bitmap. T
 - Replacing an existing image needs a separate confirmation (No is the default). A temporary image is written, flushed and byte-verified in the destination folder before it is moved into place; changed destinations, read-only files and write failures are reported. Destinations must be on a local drive.
 - Not included: JPEG and other historical ObjectViewer formats, a background-colour picker, and automatic game-folder detection.
 
+## Editing angled wall views
+
+Choose **Show → Walls**, select a standalone `.wll`, and open **View Wall…**. The angle controls are available from the main window and from **Edit wall**.
+
+| Action | What it stages |
+| --- | --- |
+| **Regenerate angled views** | Smooths both angles at Far, Medium, and Near using the flat artwork stored in the wall. It uses bicubic sampling and averages the result down to each sprite's original size. |
+| **Import angled view…** | Uses a PNG for the selected Left or Right view and zoom. Export that stored view as a PNG template, then keep its dimensions and make the art opaque inside the wall outline. Repeat for each angle and zoom you want to change. |
+| **Import + scale…** | Uses one Near PNG for the selected Left or Right side. Export the Near view as a template. The Curator imports that image at Near and uses bicubic downsampling to generate Medium and Far for the same side, fitting each stored outline. |
+
+The viewer shows **Original** and **Preview** side by side for staged views. The preview shows the colours available in the existing palette and the original transparent outline. **Discard** clears the staged edits.
+
+- From the main window, **Save angles…** confirms the full path and checks the source again before replacing the wall with a verified backup.
+- From **Edit wall**, choose **Apply angles**, then **Save** in the editor to write the staged images and catalog edits together with one backup.
+
+Regeneration requires the usual sizes for all six angle sprites and a complete 128 × 232 flat texture in the Near sprite. Import also works on supported angle canvases whose unusual outlines prevent regeneration. The wall keeps its flat and corner views, catalog text, palette, and other resources. Straight joins can retain a visible pattern seam.
+
+## Regenerating smaller floor views
+
+Open **View Floor…** for a standalone `.flr`, choose a stored frame, and click **Regenerate smaller views**. The Curator uses that frame's stored Near artwork to regenerate its Medium and Far images with bicubic downsampling. The existing palette, transparency, depth, and sprite placement are retained. The frame needs local SPR2 images at all three zooms. Compare the Original and Preview, then choose **Save images…**. If you opened the viewer from **Edit floor**, choose **Apply images**, then **Save** in the editor.
+
 ## Thumbnails
 
 **Save thumbnail** explicitly writes the generated catalog bitmap into the IFF. Browsing and viewing never change it.
@@ -388,6 +415,28 @@ After choosing a folder and letting its scan finish, use **Tools → Clear read-
 - A progress window shows the current file and count. **Cancel** stops remaining files; completed changes stay applied.
 - The result reports updated, already-set and failed/unverified counts, with a selectable, copyable report of the first 100 failures.
 - FAR archives are not eligible. Reopen an object's editor afterward to see its updated Read only checkbox.
+
+## Export Content Inventory
+
+Choose **Tools → Export Content Inventory…**, choose the installation or content
+folder, and select the content types to include. **Include subfolders** and
+**Include FAR archives** are on by default. Click **Scan**, review the counts and
+warnings, then click **Save CSV…**. A stopped or limited scan is marked partial.
+The scan opens files read-only and writes only the CSV you choose to save.
+
+The CSV includes supported object definitions with their GUID and OBJD resource
+ID, walls and floors, and individual skin textures, meshes, and definitions.
+Skin BMPs are identified by skin folders or dedicated skin and texture archives.
+Each row includes the relative source path, size, and SHA-256. Identical loose and
+packed files have the same hash. Loose files have a file modified timestamp;
+packed files have an entry name and the archive modified timestamp. The timestamp
+columns use UTC. Unsupported archives and unreadable entries are reported.
+
+To compare game editions, save a CSV for each installation. Match object rows by
+GUID and use the hash to check for identical IFFs. For a before-and-after install
+comparison, match relative paths and archive entry names to see which files were
+added or changed. A changed hash identifies a change in file contents. The CSV
+describes the files on disk and leaves in-game load order to the game.
 
 ## FAR archives
 

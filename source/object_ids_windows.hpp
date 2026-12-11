@@ -21,7 +21,7 @@ inline bool same(const BY_HANDLE_FILE_INFORMATION& a, const BY_HANDLE_FILE_INFOR
 inline void scope(const std::wstring& path) {
     sc::require(path.size() > 2 && path[1] == L':' && path[2] == L'\\' &&
                     path.find(L':', 2) == std::wstring::npos,
-                "Choose a folder on a local drive for object-ID scanning");
+                "Choose a folder on a local drive for scanning");
     scfiles::Handle h(CreateFileW(scfiles::extended(path).c_str(),
                                   FILE_READ_ATTRIBUTES,
                                   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,

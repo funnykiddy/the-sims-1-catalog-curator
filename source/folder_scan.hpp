@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Incremental, read-only discovery of standalone IFF files.
+ * Incremental, read-only discovery of content files.
  * The same traversal is used by the Windows app and portable filesystem tests.
  */
 #pragma once
 #include <filesystem>
+#include <functional>
 #include <deque>
 #include <optional>
 #include <string>
@@ -52,6 +53,7 @@ class Scanner {
     fs::path root_;
     bool recursive_;
     sccontent::Kind kind_;
+    std::function<bool(const fs::path&)> filter_;
     std::deque<fs::path> pending_;
     std::optional<fs::directory_iterator> iterator_;
     size_t maxFiles_, maxDirectories_;
@@ -69,8 +71,10 @@ class Scanner {
                      bool recursive = true,
                      size_t maxFiles = 100000,
                      size_t maxDirectories = 100000,
-                     sccontent::Kind kind = sccontent::Kind::Objects)
-        : recursive_(recursive), kind_(kind), maxFiles_(maxFiles), maxDirectories_(maxDirectories) {
+                     sccontent::Kind kind = sccontent::Kind::Objects,
+                     std::function<bool(const fs::path&)> filter = {})
+        : recursive_(recursive), kind_(kind), filter_(std::move(filter)), maxFiles_(maxFiles),
+          maxDirectories_(maxDirectories) {
         std::error_code ec;
         root_ = displayPath(fs::absolute(root, ec)).lexically_normal();
         if (ec || !fs::is_directory(apiPath(root_), ec) || ec)
@@ -136,18 +140,21 @@ class Scanner {
                 skippedLinks++;
             else if (directory && recursive_) {
                 pending_.push_back(path);
-            } else if (regular && sccontent::matches(path.filename().u8string(), kind_)) {
-                if (found >= maxFiles_) {
-                    limitReached = true;
-                    finish();
-                    break;
-                }
+            } else if (regular &&
+                       (filter_ || sccontent::matches(path.filename().u8string(), kind_))) {
                 auto relative = path.lexically_relative(root_);
-                if (relative.empty() || *relative.begin() == fs::path(".."))
-                    skippedErrors++;
-                else {
-                    added.push_back({path, relative});
-                    found++;
+                if (!filter_ || filter_(relative)) {
+                    if (found >= maxFiles_) {
+                        limitReached = true;
+                        finish();
+                        break;
+                    }
+                    if (relative.empty() || *relative.begin() == fs::path(".."))
+                        skippedErrors++;
+                    else {
+                        added.push_back({path, relative});
+                        found++;
+                    }
                 }
             }
             ec.clear();

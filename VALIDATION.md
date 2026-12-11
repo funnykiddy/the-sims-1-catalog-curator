@@ -1,3 +1,13 @@
+# Validation for v1.0.0-prerelease4
+
+- The supplied plaid wall was used as a read-only input. Regeneration replaced all six angled images in a disposable copy. A separate import test replaced only the three right views. Each copy reopened with its original dimensions and transparency. An independent parser checked the resource map, palette, catalog and byte-identical flat and corner frames in the regenerated copy.
+- Scaled imports on the supplied plaid wall updated all three zooms for either side and preserved the other frames. Portable regressions cover SPR# 504/1000/1001, both byte orders, exact-size PNG inputs, no-op imports and failed changes to an existing draft.
+- Synthetic SPR2 1000 and 1001 floor tests verify bicubic downsampling and preservation of transparency, depth, placement, palette data, Near artwork and unrelated frames.
+- Portable inventory tests cover mixed content discovery, skin texture identification, duplicate GUID rows, timestamp columns, CSV quoting and warnings. The self-contained Windows inventory test covers a synthetic installation with both loose and packed copies. It was cross-compiled.
+- Combining staged angles and catalog changes on the plaid fixture kept all staged sprite bytes and palette data intact. The Windows wall/floor smoke check for the editor's View Wall controls also cross-compiled.
+- Two independent Zig 0.14.1 builds produced the same 1,656,832-byte Windows x64 executable, SHA-256 `fac55ee40fa696439bbacb24dcc1ed725d599fedcd9d443bf4f608141fecc342`. Static PE checks verified `v1.0.0-prerelease4`, numeric version `1.0.0.4` and the Per-Monitor v2 manifest.
+- Formatting, Ruff and scoped clang-tidy checks passed. The portable regression suite passed with AddressSanitizer and UndefinedBehaviorSanitizer. All 14 Windows integration tests cross-compiled. Native Windows execution, interactive preview, Legacy Collection rendering and comparisons of the two CD installations remain pending.
+
 # Validation for v1.0.0-prerelease3
 
 ## Build

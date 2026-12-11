@@ -30,6 +30,7 @@ enum {
     ClearSelectedReadOnly,
     SelectAllFiles,
     ClearSelectedFiles,
+    ExportContentInventory,
     FolderTree = 201,
     Files,
     Filter,
@@ -45,6 +46,7 @@ enum {
 struct FarReader {
     scfiles::Handle handle;
     uint64_t size = 0;
+    FILETIME modified{};
     std::vector<scfar::Entry> entries;
     std::wstring path;
     explicit FarReader(const std::wstring& filename)
@@ -63,6 +65,7 @@ struct FarReader {
                           (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)),
                     "Select a regular FAR file");
         size = (uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+        modified = info.ftLastWriteTime;
         auto header = read(0, 16);
         auto offset = scfar::manifestOffset(header, size);
         entries = scfar::readManifest(read(offset, size - offset), size, offset);

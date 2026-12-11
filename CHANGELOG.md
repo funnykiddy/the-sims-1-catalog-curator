@@ -1,5 +1,17 @@
 # Release history
 
+## v1.0.0-prerelease4 — December 11, 2026
+
+- Added angled artwork editing to the standalone wall viewer. Regenerate the left
+  and right views at all three zooms from the stored flat texture, or import a PNG
+  into a single angle and zoom. Review the staged images before saving the wall
+  with an external backup.
+- Added **Import + scale…** for walls. A Near PNG updates the chosen angle at
+  all three zooms. **Regenerate smaller views** applies the same bicubic
+  downsampling to compatible floor sprites using their stored Near artwork.
+- Added read-only content inventory CSVs for objects, walls, floors and skin
+  files, including entries in supported FAR archives.
+
 ## v1.0.0-prerelease3 — December 10, 2026
 
 - Confirmed Recycle Bin operations can show the Windows permission prompt for protected

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #include "folder_scan.hpp"
+#include "content_inventory.hpp"
 #include <cassert>
 #include <fstream>
 #include <set>
@@ -104,6 +105,54 @@ int main() {
     assert(collect(shallowWalls).size() == 1);
     scscan::Scanner objectsAgain(root, true);
     assert(collect(objectsAgain).size() == 3);
+    fs::create_directories(root / "GameData" / "SkinsBuy");
+    write(root / "GameData" / "SkinsBuy" / "Body.BMP");
+    write(root / "Image.bmp");
+    write(deep / "Objects.FAR");
+    scinventory::Options inventory;
+    scscan::Scanner mixed(
+        root, true, 100000, 100000, sccontent::Kind::Objects, [&](const fs::path& path) {
+            return inventory.matches(path.u8string());
+        });
+    auto contents = collect(mixed);
+    assert(contents.size() == 8);
+    using scinventory::Kind;
+    assert(inventory.classify("SKINS\\Head.BMP") == Kind::Skin);
+    assert(inventory.classify("Head.BMP", "GameData/textures.FAR") == Kind::Skin);
+    assert(inventory.classify("Skins/Head.bmp", "Expansion.far") == Kind::Skin);
+    assert(inventory.classify("Unrelated.bmp", "UI.far") == Kind::None);
+    inventory.include[0] = false;
+    inventory.archives = false;
+    assert(!inventory.matches("objects.far") && !inventory.matches("chair.iff"));
+    assert(inventory.matches("GameData/Skins/Body.bmp"));
+    scinventory::Report report;
+    report.partial = true;
+    report.append(Kind::Object,
+                  {"loose.iff", "", "2026-12-11T00:00:00Z", ""},
+                  "=Name",
+                  12,
+                  "hash",
+                  "0x00000001",
+                  "1");
+    report.append(Kind::Object,
+                  {"Objects.far", "packed.iff", "", "2026-12-11T00:00:00Z"},
+                  "Name",
+                  12,
+                  "hash",
+                  "0x00000001",
+                  "1");
+    report.issue({"Bad.far", "broken.iff", "", ""}, "Unreadable entry");
+    auto csv = report.csv();
+    assert(report.counts[0] == 2 && csv.find("Partial scan") != csv.npos);
+    assert(csv.find("\"'=Name\",\"0x00000001\"") != csv.npos);
+    assert(csv.find("\"loose.iff\",\"\",\"12\",\"hash\",\"2026-12-11T00:00:00Z\",\"\"") !=
+           csv.npos);
+    assert(
+        csv.find("\"Objects.far\",\"packed.iff\",\"12\",\"hash\",\"\",\"2026-12-11T00:00:00Z\"") !=
+        csv.npos);
+    assert(csv.find("\"Warning\",\"\",\"\",\"\",\"\",\"Bad.far\",\"broken.iff\"") != csv.npos);
+    puts("PASS: content inventory discovery, skin contexts, duplicate GUIDs, CSV dates and "
+         "warnings");
     puts("PASS: FolderA recursively includes FolderB/FolderC objects; shallow mode includes only "
          "the chosen folder");
     puts("PASS: duplicate filenames retain distinct full paths; uppercase extensions and Unicode "

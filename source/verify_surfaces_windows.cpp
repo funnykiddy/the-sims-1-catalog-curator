@@ -129,8 +129,21 @@ int wmain(int argc, wchar_t** argv) {
             assert(GetWindowTextLengthW(state.description) > 0);
             SendMessageW(editor, WM_COMMAND, scsurfaceedit::View, 0);
             assert(IsWindow(state.viewer));
+            if (kind == sccontent::Kind::Walls) {
+                assert(IsWindow(GetDlgItem(state.viewer, scsurfaceview::Regenerate)));
+                assert(IsWindow(GetDlgItem(state.viewer, scsurfaceview::Import)));
+                assert(IsWindow(GetDlgItem(state.viewer, scsurfaceview::ImportScaled)));
+                assert(scui::text(GetDlgItem(state.viewer, scsurfaceview::SaveImages)) ==
+                       L"Apply angles");
+            } else {
+                assert(IsWindow(GetDlgItem(state.viewer, scsurfaceview::Regenerate)));
+                assert(!GetDlgItem(state.viewer, scsurfaceview::ImportScaled));
+                assert(scui::text(GetDlgItem(state.viewer, scsurfaceview::SaveImages)) ==
+                       L"Apply images");
+            }
             auto standalone = scsurfaceview::show(owner, bytes, kind, L"Independent viewer");
-            assert(standalone != state.viewer);
+            assert(standalone != state.viewer &&
+                   !GetDlgItem(standalone, scsurfaceview::Regenerate));
             SendMessageW(standalone, WM_COMMAND, scsurfaceview::Far, 0);
             auto view = (scsurfaceview::State*)GetWindowLongPtrW(standalone, GWLP_USERDATA);
             assert(view && view->zoom == 1 && !view->bitmap.empty());

@@ -18,10 +18,28 @@ struct Frame {
 struct Range {
     size_t begin = 0, end = 0;
 };
+inline uint16_t wallSpriteId(int zoom) {
+    sc::require(zoom >= 1 && zoom <= 3, "Invalid wall zoom");
+    return std::array<uint16_t, 3>{1, 1793, 2049}[size_t(zoom - 1)];
+}
+inline std::vector<sc::Pixel> wallPalette(const Bytes* data) {
+    sc::require(data && data->size() >= 16, "The wall palette is missing or external");
+    sc::Reader r(*data);
+    auto version = r.u32(), colors = r.u32();
+    sc::require((version == 0 || version == 1) && colors > 0 && colors <= 256 &&
+                    data->size() >= 16 + 3 * colors,
+                "Invalid wall palette");
+    r.p = 16;
+    std::vector<sc::Pixel> result;
+    result.reserve(colors);
+    for (uint32_t i = 0; i < colors; i++)
+        result.push_back({r.u8(), r.u8(), r.u8(), 255});
+    return result;
+}
 struct Legacy {
     const Bytes& bytes;
     bool big = false;
-    uint32_t palette = 0;
+    uint32_t version = 0, palette = 0;
     std::vector<Range> frames;
     uint16_t u16(size_t p) const {
         sc::require(p + 2 <= bytes.size(), "Truncated wall sprite");
@@ -35,7 +53,8 @@ struct Legacy {
     explicit Legacy(const Bytes& b) : bytes(b) {
         sc::require(b.size() >= 12, "Truncated SPR# header");
         big = b[0] == 0 && b[1] == 0;
-        uint32_t version = u32(0), count = u32(4);
+        version = u32(0);
+        uint32_t count = u32(4);
         palette = u32(8);
         sc::require((version == 504 || version == 1000 || version == 1001) && count > 0 &&
                         count <= 256,
@@ -60,30 +79,33 @@ struct Legacy {
             }
         }
     }
-    sc::Image decode(const sc::Iff& iff, uint32_t index) const {
+    std::pair<int, int> dimensions(uint32_t index) const {
         sc::require(index < frames.size(), "Stored wall frame is unavailable");
         auto f = frames[index];
         sc::require(f.end - f.begin >= 8, "Truncated SPR# frame header");
-        int h = u16(f.begin + 4), w = u16(f.begin + 6);
+        return {u16(f.begin + 6), u16(f.begin + 4)};
+    }
+    sc::Image
+    decode(const std::vector<sc::Pixel>& colors, uint32_t index, Range* packets = nullptr) const {
+        auto size = dimensions(index);
+        int w = size.first, h = size.second;
         sc::imagePixels(w, h);
-        auto pal = iff.get("PALT", palette);
-        sc::require(pal && pal->size() >= 16, "The wall palette is missing or external");
-        sc::Reader pr(*pal);
-        auto version = pr.u32(), colors = pr.u32();
-        sc::require((version == 0 || version == 1) && colors > 0 && colors <= 256 &&
-                        pal->size() >= 16 + 3 * colors,
-                    "Invalid wall palette");
+        auto f = frames[index];
+        size_t start = f.begin + 8;
+        // Keep leading marker words and the terminator outside the editable rows.
+        while (start + 2 <= f.end && (bytes[start] == 0 || bytes[start] == 16))
+            start += 2;
         auto color = [&](uint8_t c) {
-            sc::require(c < colors, "Wall palette index is out of range");
-            return sc::Pixel{(*pal)[16 + 3 * c], (*pal)[17 + 3 * c], (*pal)[18 + 3 * c], 255};
+            sc::require(c < colors.size(), "Wall palette index is out of range");
+            return colors[c];
         };
         auto walk = [&](sc::Image* image) {
-            sc::Reader frame(bytes, f.begin + 8, f.end);
+            sc::Reader frame(bytes, start, f.end);
             int y = 0;
             while (frame.p < f.end) {
                 unsigned cmd = frame.u8(), count = frame.u8();
                 if (cmd == 5)
-                    return;
+                    return frame.p - 2;
                 if (cmd == 0 || cmd == 16)
                     continue;
                 if (cmd == 9) {
@@ -121,10 +143,15 @@ struct Legacy {
             }
             throw std::runtime_error("SPR# frame has no end marker");
         };
-        walk(nullptr);
+        size_t end = walk(nullptr);
         sc::Image out(w, h);
         walk(&out);
+        if (packets)
+            *packets = {start, end};
         return out;
+    }
+    sc::Image decode(const sc::Iff& iff, uint32_t index) const {
+        return decode(wallPalette(iff.get("PALT", palette)), index);
     }
 };
 inline uint32_t price(const std::string& input) {
@@ -217,10 +244,7 @@ class Document {
     std::vector<Frame> frames() const {
         std::vector<Frame> out;
         for (int zoom = 1; zoom <= 3; zoom++) {
-            uint16_t id = kind == Kind::Walls ? (zoom == 1   ? 1
-                                                 : zoom == 2 ? 1793
-                                                             : 2049)
-                                              : uint16_t(1 + (zoom - 1) * 256);
+            uint16_t id = kind == Kind::Walls ? wallSpriteId(zoom) : uint16_t(1 + (zoom - 1) * 256);
             for (const auto& r : resources)
                 if (r.id() == id && (r.type() == "SPR#" || r.type() == "SPR2")) {
                     bool legacy = r.type() == "SPR#";
