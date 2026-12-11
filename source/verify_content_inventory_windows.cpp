@@ -68,7 +68,13 @@ int wmain() {
             fs::remove_all(root, ec);
         }
     } cleanup{name};
-    const auto& root = cleanup.root;
+    // CI's Temp environment can contain an 8.3 alias. The scan requires
+    // the actual folder, as it would receive from the folder picker.
+    wchar_t fullName[32768]{};
+    auto length = GetLongPathNameW(name, fullName, DWORD(std::size(fullName)));
+    assert(length && length < std::size(fullName));
+    const fs::path root(std::wstring(fullName, length));
+    scidwin::scope(root.wstring());
     fs::create_directory(root / "Skins");
     auto iff = object();
     sc::Bytes surface(64);
@@ -86,6 +92,8 @@ int wmain() {
     scbackup::writeChecked((root / "unrelated.bmp").wstring(), {'c'});
     scinventory::Scan scan(root.wstring(), {});
     run(scan);
+    if (scan.report.partial || scan.report.warnings != 2 || scan.report.archives != 1)
+        fputs(scan.report.warningPreview.c_str(), stderr);
     assert(!scan.report.partial && scan.report.warnings == 2 && scan.report.archives == 1);
     assert((scan.report.counts == std::array<size_t, 4>{2, 1, 1, 2}));
     auto csv = scan.report.csv(), digest = scsha256::digest(iff);

@@ -9,16 +9,17 @@
 #include "image_export.hpp"
 #include "wall_angles_windows.hpp"
 #include <cassert>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
-static void fails(const std::function<void()>& f) {
-    bool bad = false;
+#include <stdexcept>
+static void expectFailure(const char* action, const std::function<void()>& f) {
     try {
         f();
     } catch (const std::exception&) {
-        bad = true;
+        return;
     }
-    assert(bad);
+    throw std::runtime_error(std::string("Expected rejection: ") + action);
 }
 static sc::Bytes iff(int value) {
     sc::Bytes h(64);
@@ -50,13 +51,6 @@ static scmanagewin::Record find(const std::wstring& vault, const std::wstring& p
         if (r.path == path)
             return r;
     throw std::runtime_error("Expected backup is missing");
-}
-static scmanagewin::Record latest(const std::wstring& vault, const std::wstring& source) {
-    auto list = scmanagewin::inventory(vault);
-    for (const auto& r : list.records)
-        if (r.source == source)
-            return r;
-    throw std::runtime_error("Expected source is missing");
 }
 static void verifyVaultLocation() {
     Temp fresh;
@@ -122,27 +116,29 @@ static void verifyWallAngleIo() {
     auto decoded = scwallwin::readPng(png, 2, 2);
     assert(decoded.w == 2 && decoded.h == 2);
     assert(std::equal(image.px.begin(), image.px.end(), decoded.px.begin(), scwall::equal));
-    fails([&] { scwallwin::readPng(png, 2, 3); });
+    expectFailure("PNG with the wrong dimensions", [&] { scwallwin::readPng(png, 2, 3); });
     auto wrong = temp.path + L"\\wrong.png";
     scbackup::writeChecked(wrong, sc::nativeBitmap(image));
-    fails([&] { scwallwin::readPng(wrong, 2, 2); });
+    expectFailure("BMP renamed to PNG", [&] { scwallwin::readPng(wrong, 2, 2); });
 
     auto wall = temp.path + L"\\wall.wll", vault = temp.path + L"\\vault";
     const auto before = iff(1), after = iff(2);
     scbackup::mkdir(vault);
     scbackup::writeChecked(wall, before);
     assert(SetFileAttributesW(wall.c_str(), FILE_ATTRIBUTE_READONLY));
-    fails([&] { scwallwin::save(wall, before, after, vault); });
+    expectFailure("save to a read-only wall", [&] { scwallwin::save(wall, before, after, vault); });
     assert(scbackup::read(wall) == before && scmanagewin::inventory(vault).records.empty());
     assert(SetFileAttributesW(wall.c_str(), FILE_ATTRIBUTE_NORMAL));
     auto saved = scwallwin::save(wall, before, after, vault);
     assert(saved.changed && scbackup::read(saved.backup) == before &&
            scbackup::read(wall) == after);
-    fails([&] { scwallwin::save(wall, before, iff(3), vault); });
+    expectFailure("save from an outdated wall snapshot",
+                  [&] { scwallwin::save(wall, before, iff(3), vault); });
     assert(scbackup::read(wall) == after && scmanagewin::inventory(vault).records.size() == 1);
     puts("PASS: native PNG import, reviewed wall save, verified backup and stale edit refusal");
 }
 int wmain() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     try {
         verifyVaultLocation();
         verifyWallAngleIo();
@@ -160,25 +156,28 @@ int wmain() {
         auto restored = scmanagewin::restore(vault, record, review, true);
         assert(restored.changed && !restored.undo.empty());
         assert(scbackup::read(source) == old && scbackup::read(restored.undo) == current);
-        auto undo = latest(vault, source);
+        // Successive backup captures can have the same Windows clock timestamp.
+        // Use the exact undo path from each restore instead of inventory order.
+        auto undo = find(vault, restored.undo);
         review = scmanagewin::review(vault, undo, source);
-        assert(scmanagewin::restore(vault, undo, review, true).changed);
-        assert(scbackup::read(source) == current);
+        auto undone = scmanagewin::restore(vault, undo, review, true);
+        assert(undone.changed && !undone.undo.empty());
+        assert(scbackup::read(source) == current && scbackup::read(undone.undo) == old);
         // Refuse ReplaceFile by holding a separate non-delete-shared handle.
         // A failed restore with an intact original must not displace the
         // selected backup with a redundant provisional undo copy.
-        record = latest(vault, source);
+        record = find(vault, undone.undo);
         review = scmanagewin::review(vault, record, source);
         size_t beforeFailure = scmanagewin::inventory(vault).records.size();
         {
             scbackup::File blocker(CreateFileW(
                 source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
             assert(blocker.h != INVALID_HANDLE_VALUE);
-            fails([&] { scmanagewin::restore(vault, record, review, true); });
+            expectFailure("replacement while another reader denies delete sharing",
+                          [&] { scmanagewin::restore(vault, record, review, true); });
         }
         assert(scbackup::read(source) == current && scbackup::read(record.path) == old &&
                scmanagewin::inventory(vault).records.size() == beforeFailure);
-        record = latest(vault, source);
         auto flags = GetFileAttributesW(source.c_str());
         assert(SetFileAttributesW(source.c_str(), flags | FILE_ATTRIBUTE_READONLY));
         review = scmanagewin::review(vault, record, source);
@@ -202,12 +201,14 @@ int wmain() {
         auto race = objects + L"\\arrived.iff";
         review = scmanagewin::review(vault, record, race);
         scbackup::writeChecked(race, other);
-        fails([&] { scmanagewin::restore(vault, record, review, false); });
+        expectFailure("restore to a destination created after review",
+                      [&] { scmanagewin::restore(vault, record, review, false); });
         assert(scbackup::read(race) == other);
         // Changes after review, including attribute-only changes, must abort.
         review = scmanagewin::review(vault, record, source);
         assert(SetFileAttributesW(source.c_str(), flags | FILE_ATTRIBUTE_READONLY));
-        fails([&] { scmanagewin::restore(vault, record, review, true); });
+        expectFailure("restore after the destination's attributes changed",
+                      [&] { scmanagewin::restore(vault, record, review, true); });
         assert(scbackup::read(source) == old);
         assert(SetFileAttributesW(source.c_str(), flags));
         // A held backup cannot be renamed, deleted or written behind the UI.
@@ -226,8 +227,9 @@ int wmain() {
         // A replaced .bak at the same name cannot inherit an earlier approval.
         assert(DeleteFileW(record.path.c_str()));
         scbackup::writeChecked(record.path, other);
-        fails([&] { scmanagewin::review(vault, record, source); });
-        fails([&] { scmanagewin::remove(vault, record); });
+        expectFailure("review a replaced backup",
+                      [&] { scmanagewin::review(vault, record, source); });
+        expectFailure("delete a replaced backup", [&] { scmanagewin::remove(vault, record); });
         assert(scbackup::read(source) == old);
         record = find(vault, record.path);
         auto marker = vault + L"\\" + record.object + L"\\original-path.txt";
@@ -242,10 +244,12 @@ int wmain() {
         // No deletion outside strict managed names and exact vault paths.
         auto forged = record;
         forged.path = source;
-        fails([&] { scmanagewin::remove(vault, forged); });
+        expectFailure("delete a file outside the vault",
+                      [&] { scmanagewin::remove(vault, forged); });
         forged = record;
         forged.object = L"..";
-        fails([&] { scmanagewin::remove(vault, forged); });
+        expectFailure("delete using a forged backup object name",
+                      [&] { scmanagewin::remove(vault, forged); });
         assert(scbackup::read(source) == old);
         auto unrelated = vault + L"\\" + record.object + L"\\keep-me.bak";
         scbackup::writeChecked(unrelated, {1, 2, 3});
