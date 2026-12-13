@@ -222,6 +222,9 @@ inline void showObject(State* s) {
     if (index < 0 || size_t(index) >= s->doc->objects.size())
         return;
     s->primary = s->doc->objects[size_t(index)].id;
+    auto caption = L"Object " + std::to_wstring(index + 1) + L" of " +
+                   std::to_wstring(s->doc->objects.size()) + L"   |   " + s->selectedPath;
+    SetWindowTextW(s->objectLabel, caption.c_str());
     auto name = objectName(*s->doc, s->primary);
     std::wstring info =
         name + L"  ·  §" + std::to_wstring(s->doc->value(s->primary, sccatalog::Price));

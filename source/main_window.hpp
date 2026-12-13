@@ -248,7 +248,9 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (id == IDOK || id == IDCANCEL)
+            // Focus, dropdown and edit notifications are not file commands.
+            if (id == ObjectChoice || id == Filter || id == Files || id == FolderTree ||
+                id == IDOK || id == IDCANCEL)
                 return 0;
             if (id < OpenFolder || id > DeleteIff || s->action)
                 return 0;
