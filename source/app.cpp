@@ -60,6 +60,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
                         {FVIRTKEY | FCONTROL, 'A', app::SelectAllFiles},
                         {FVIRTKEY | FALT, VK_LEFT, app::GoBack},
                         {FVIRTKEY | FALT, VK_RIGHT, app::GoForward},
+                        {FVIRTKEY | FCONTROL | FSHIFT, 'F', app::SearchAll},
                         {FVIRTKEY, VK_F5, app::Refresh},
                         {FVIRTKEY, VK_F1, app::Help}};
         HACCEL accelerators = CreateAcceleratorTableW(keys, int(std::size(keys)));

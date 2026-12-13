@@ -18,7 +18,7 @@ struct Definition {
     uint16_t resource = 0, master = 0;
     int16_t subIndex = 0;
     int primary = -1;
-    std::string label, name;
+    std::string label, name, description;
     int16_t textFormat = 0;
     uint8_t language = 1;
     bool catalogName = false;
@@ -35,7 +35,7 @@ inline size_t definitionMinimum(uint32_t version) {
            : version == 142                     ? 210
                                                 : 0;
 }
-inline Parsed parse(const sc::Bytes& bytes) {
+inline Parsed parse(const sc::Bytes& bytes, bool descriptions = false) {
     auto layout = sc::iffLayout(bytes);
     Parsed result;
     std::map<uint16_t, sc::ChunkRange> strings, definitions;
@@ -88,6 +88,7 @@ inline Parsed parse(const sc::Bytes& bytes) {
         std::string name;
         int16_t format;
         uint8_t language;
+        std::string description;
     };
     std::map<uint16_t, std::optional<Catalog>> names;
     for (auto& d : result.definitions) {
@@ -125,6 +126,9 @@ inline Parsed parse(const sc::Bytes& bytes) {
                             names[textID] = Catalog{table.records[indexes[0]].value.substr(0, 512),
                                                     table.format,
                                                     language};
+                        if (descriptions && indexes.size() > 1)
+                            names[textID]->description =
+                                table.records[indexes[1]].value.substr(0, 4096);
                     }
                 } catch (const std::exception&) { /* Invalid/external text does not conceal a
                                                      readable GUID. */
@@ -133,6 +137,7 @@ inline Parsed parse(const sc::Bytes& bytes) {
         if (names[textID]) {
             const auto& name = *names[textID];
             d.name = name.name;
+            d.description = name.description;
             d.textFormat = name.format;
             d.language = name.language;
             d.catalogName = true;

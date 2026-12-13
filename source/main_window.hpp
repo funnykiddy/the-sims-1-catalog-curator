@@ -40,6 +40,7 @@ inline void layout(State* s) {
     }
     place(GetDlgItem(s->hwnd, GoBack), {10, 10, 34, 28});
     place(GetDlgItem(s->hwnd, GoForward), {48, 10, 34, 28});
+    place(GetDlgItem(s->hwnd, SearchAll), size.cx - 202, 10, 102, 28);
     RECT header{0, scale(s->hwnd, 44), scale(s->hwnd, size.cx), scale(s->hwnd, 80)};
     RedrawWindow(s->hwnd, &header, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
@@ -49,6 +50,7 @@ inline void create(State* s) {
     button(hwnd, L"→", GoForward);
     button(hwnd, L"Open folder…", OpenFolder);
     button(hwnd, L"Open FAR…", OpenFar);
+    button(hwnd, L"Search all…", SearchAll);
     button(hwnd, L"Refresh", Refresh);
     s->path = edit(hwnd, 0, ES_READONLY);
     s->filterLabel =
@@ -125,6 +127,7 @@ inline void create(State* s) {
     AppendMenuW(
         tools, MF_STRING, ClearAllReadOnly, L"Clear read-only on all .iff files in folder…");
     AppendMenuW(tools, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(tools, MF_STRING, SearchAll, L"Search all content…\tCtrl+Shift+F");
     AppendMenuW(tools, MF_STRING, FindIDs, L"Find object-ID conflicts…");
     AppendMenuW(tools, MF_STRING, ExportContentInventory, L"Export Content Inventory…");
     AppendMenuW(tools, MF_SEPARATOR, 0, nullptr);

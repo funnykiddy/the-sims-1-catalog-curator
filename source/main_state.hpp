@@ -12,6 +12,9 @@
 #include "folder_scan.hpp"
 #include "surfaces.hpp"
 
+namespace scsearch {
+struct Index;
+}
 namespace app {
 using namespace scui;
 enum {
@@ -117,6 +120,7 @@ struct Location {
     std::set<std::pair<std::wstring, int>> selected;
 };
 struct State {
+    std::shared_ptr<scsearch::Index> search;
     std::vector<Location> back, forward;
     std::optional<Location> restore;
     bool travelling = false;

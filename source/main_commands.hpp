@@ -12,6 +12,7 @@
 #include "help_about.hpp"
 #include "object_ids_ui.hpp"
 #include "content_inventory_ui.hpp"
+#include "content_search_ui.hpp"
 #include "surface_editor.hpp"
 #include "file_organization_windows.hpp"
 #include "selected_files_ui.hpp"
@@ -89,6 +90,11 @@ inline void command(State* s, int id) {
     }
     if (id == ClearSelectedFiles) {
         selectAll(s, false);
+        return;
+    }
+    if (id == SearchAll) {
+        if (auto target = scsearch::show(s))
+            navigate(s, std::move(*target));
         return;
     }
     if (id == GoBack || id == GoForward)

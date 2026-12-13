@@ -22,7 +22,7 @@ inline std::string utc(const FILETIME& stamp) {
     SYSTEMTIME time{};
     return FileTimeToSystemTime(&stamp, &time) ? utc(time) : "";
 }
-inline std::string surfaceName(const sc::Bytes& bytes) {
+inline std::string surfaceName(const sc::Bytes& bytes, std::wstring* description = nullptr) {
     auto layout = sc::iffLayout(bytes);
     for (const auto& chunk : layout.chunks) {
         auto start = chunk.offset;
@@ -39,6 +39,9 @@ inline std::string surfaceName(const sc::Bytes& bytes) {
         auto indexes = table.indexes(language);
         if (indexes.empty())
             return {};
+        if (description && indexes.size() > 1)
+            *description = scui::wide(table.records[indexes[1]].value.substr(0, 4096),
+                                      scui::codepage(table.format, language));
         return scui::narrow(
             scui::wide(table.records[indexes[0]].value, scui::codepage(table.format, language)));
     }
@@ -93,6 +96,12 @@ class Scan {
     scsha256::Hash hash_;
     bool finished_ = false;
 
+    void deliver(const sc::Bytes& bytes, const std::string& hash) {
+        if (visit)
+            visit(kind_, source_, bytes, archive_ ? int(nextEntry_ - 1) : -1);
+        else
+            record(report, kind_, source_, bytes, hash);
+    }
     void open(scscan::File file) {
         source_ = {file.relative.u8string(), {}, {}, {}};
         auto path = file.full.wstring();
@@ -138,13 +147,15 @@ class Scan {
             bytes_.insert(bytes_.end(), chunk.begin(), chunk.end());
         }
         if (bytes_.size() == entry_->size) {
-            record(report, kind_, source_, bytes_, hash_.hex());
+            deliver(bytes_, hash_.hex());
             entry_ = nullptr;
         }
     }
 
   public:
     Report report;
+    // Optional read-only search consumer. The scanner owns bytes for this call only.
+    std::function<void(Kind, const Source&, const sc::Bytes&, int)> visit;
     Scan(const std::wstring& root, Options options)
         : pathContext_(scscan::fs::path(root).lexically_normal().filename().u8string() + "/"),
           walk_(root,
@@ -172,7 +183,7 @@ class Scan {
                 file_->step();
                 if (!file_->active()) {
                     auto hash = file_->finish();
-                    record(report, kind_, source_, file_->bytes, hash);
+                    deliver(file_->bytes, hash);
                     file_.reset();
                 }
             } else if (!queue_.empty()) {
@@ -188,7 +199,8 @@ class Scan {
                 report.candidates = walk_.found;
             }
         } catch (const Limit&) {
-            finish("The CSV reached its size or row limit.");
+            finish(visit ? "Search index limit reached."
+                         : "The CSV reached its size or row limit.");
         } catch (const std::exception& e) {
             report.issue(source_, scidwin::failure(e));
             file_.reset();
