@@ -8,7 +8,7 @@ namespace scguides {
 struct Size {
     int x = 0, y = 0;
 };
-inline Size bounds(const std::vector<sc::ObjectPart>& parts, int rotation) {
+inline Size bounds(const std::vector<sc::ObjectPart>& parts, int direction) {
     if (parts.empty())
         return {};
     int left = parts[0].x, right = left, top = parts[0].y, bottom = top;
@@ -19,7 +19,7 @@ inline Size bounds(const std::vector<sc::ObjectPart>& parts, int rotation) {
         bottom = std::max(bottom, tile.y);
     }
     Size size{right - left + 1, bottom - top + 1};
-    if (rotation & 1)
+    if (direction == 4 || direction == 64)
         std::swap(size.x, size.y);
     return size;
 }
@@ -34,9 +34,10 @@ inline sc::Image scene(const sc::Image& sprite, Size size, int zoom, Options opt
     int floorWidth = (nx + ny) * dx, depth = (nx + ny) * dy;
     int side = options.person ? dx : 0;
     int half = std::max(floorWidth / 2, sprite.w / 2 + side) + 8;
-    int baseline =
-        std::max({sprite.h, depth / 2 + (options.walls ? wall : 0), options.person ? adult : 0}) +
-        8;
+    int baseline = std::max({sprite.h,
+                             depth / 2 + dy / 2 + (options.walls ? wall : 0),
+                             options.person ? adult : 0}) +
+                   8;
     int cx = half, cy = baseline - dy / 2;
     sc::Image out(half * 2, baseline + depth / 2 + 8);
     auto dot = [&](int x, int y, sc::Pixel c) {

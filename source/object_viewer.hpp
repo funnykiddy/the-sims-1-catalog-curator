@@ -127,7 +127,8 @@ inline void render(State* s) {
     scguides::Options options{IsDlgButtonChecked(s->hwnd, grid) == BST_CHECKED,
                               IsDlgButtonChecked(s->hwnd, walls) == BST_CHECKED,
                               IsDlgButtonChecked(s->hwnd, person) == BST_CHECKED};
-    auto tiles = s->graphicsOnly ? scguides::Size{} : scguides::bounds(s->parts, s->rotation);
+    auto tiles =
+        s->graphicsOnly ? scguides::Size{} : scguides::bounds(s->parts, direction(s->rotation));
     bool guides = options.grid || options.walls || options.person;
     if (!s->iff || s->parts.empty())
         s->message = s->loadFailure.empty()

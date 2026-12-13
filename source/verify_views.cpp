@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
         sample.px.front() = {255, 0, 0, 255};
         auto original = sc::nativeBitmap(sample);
         for (int rotation = 0; rotation < 4; ++rotation) {
-            auto tiles = scguides::bounds(parts, rotation);
+            auto tiles = scguides::bounds(parts, 1 << (2 * rotation));
             assert(tiles.x == 2 - rotation % 2 && tiles.y == 1 + rotation % 2);
             for (int zoom = 1; zoom <= 3; ++zoom) {
                 auto room = scguides::scene(sample, tiles, zoom, {true, true, true});

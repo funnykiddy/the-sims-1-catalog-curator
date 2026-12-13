@@ -434,11 +434,20 @@ inline void scanStatus(State* s) {
  * once afterward. UI-thread only; State and its child controls must be live.
  */
 inline void filter(State* s, const std::wstring& keep = {}) {
-    std::set<std::wstring> selectedPaths;
-    for (int id : selectedItems(s))
-        selectedPaths.insert(s->items[size_t(id)].path);
-    if (selectedPaths.empty() && !keep.empty())
-        selectedPaths.insert(keep);
+    // Filtering changes rows, never the backing items. Paths are not unique in a FAR.
+    std::vector<bool> retained(s->items.size());
+    auto previous = selectedItems(s);
+    for (int id : previous)
+        retained[size_t(id)] = true;
+    int focus = s->selected;
+    if (previous.empty() && !keep.empty() && !s->archive) {
+        for (size_t i = 0; i < s->items.size(); ++i)
+            if (s->items[i].path == keep) {
+                retained[i] = true;
+                focus = int(i);
+                break;
+            }
+    }
     bool loading = s->loading;
     s->loading = true;
     SendMessageW(s->list, WM_SETREDRAW, FALSE, 0);
@@ -448,9 +457,9 @@ inline void filter(State* s, const std::wstring& keep = {}) {
     s->rowForItem.assign(s->items.size(), -1);
     for (size_t i = 0; i < s->items.size(); i++) {
         int added = addRow(s, i, search);
-        if (added >= 0 && selectedPaths.count(s->items[i].path)) {
+        if (added >= 0 && retained[i]) {
             ListView_SetItemState(s->list, added, LVIS_SELECTED, LVIS_SELECTED);
-            if (!keep.empty() && !_wcsicmp(s->items[i].path.c_str(), keep.c_str()))
+            if (int(i) == focus)
                 selected = added;
         }
     }
@@ -483,6 +492,7 @@ inline void syncSelection(State* s) {
     }
 }
 inline void selectAll(State* s, bool enabled) {
+    s->restore.reset();
     s->loading = true;
     ListView_SetItemState(s->list, -1, enabled ? LVIS_SELECTED : 0, LVIS_SELECTED);
     if (enabled && ListView_GetNextItem(s->list, -1, LVNI_FOCUSED) < 0 &&
@@ -554,8 +564,23 @@ inline Location capture(State* s) {
     return v;
 }
 inline void pushLocation(std::vector<Location>& list, Location value) {
-    if (list.size() >= 40)
+    // Bound aggregate history even when repeatedly selecting an entire large archive.
+    size_t budget = value.focus.size() + value.path.size();
+    for (const auto& entry : value.selected)
+        budget += entry.first.size() + 32;
+    if (budget > 2 * 1024 * 1024) {
+        value.selected.clear();
+        if (!value.focus.empty())
+            value.selected.emplace(value.focus, value.entry);
+        budget = value.focus.size() * 2 + value.path.size() + 32;
+    }
+    value.cost = budget;
+    for (auto& saved : list)
+        budget += saved.cost;
+    while (!list.empty() && (list.size() >= 40 || budget > 8 * 1024 * 1024)) {
+        budget -= list.front().cost;
         list.erase(list.begin());
+    }
     list.push_back(std::move(value));
 }
 inline void remember(State* s, const std::wstring& path) {

@@ -85,7 +85,10 @@ static void browserChecks(const fs::path& root, const sc::Bytes& iff) {
                              {"two/plant.iff", multi},
                              {"../away.iff", iff},
                              {"NUL.iff", iff},
-                             {"file:stream.iff", iff}});
+                             {"file:stream.iff", iff},
+                             {"two/plant.iff", iff},
+                             {"blue.wll", iff},
+                             {"green.flr", iff}});
     writeFixture(pack, original);
     app::FarReader reader(pack.wstring());
     auto always = [](size_t, const auto&) { return true; };
@@ -95,6 +98,14 @@ static void browserChecks(const fs::path& root, const sc::Bytes& iff) {
     assert(scbackup::read((out / "plant.iff").wstring()) == iff);
     assert(scbackup::read((out / "plant (2).iff").wstring()) == multi);
     assert(!fs::exists(root / "away.iff") && fs::exists(out / "away.iff"));
+    assert(
+        scextract::run(reader, {7}, sccontent::Kind::Walls, out.wstring(), false, always).saved ==
+        1);
+    assert(
+        scextract::run(reader, {8}, sccontent::Kind::Floors, out.wstring(), false, always).saved ==
+        1);
+    assert(scbackup::read((out / "blue.wll").wstring()) == iff);
+    assert(scbackup::read((out / "green.flr").wstring()) == iff);
     auto skipped = scextract::run(reader, {0, 2}, kind, out.wstring(), false, always);
     assert(skipped.skipped == 2 && !skipped.saved);
     auto cancelled = scextract::run(
@@ -167,12 +178,14 @@ static void browserChecks(const fs::path& root, const sc::Bytes& iff) {
     assert(state.primary == 7 && state.viewerSelection.primary == 7);
     SetWindowTextW(state.filter, L"plant");
     app::filter(&state, state.selectedPath);
+    assert(app::selectedItems(&state).size() == 1);
+    assert(state.items.at(size_t(state.selected)).archiveIndex == 2);
     app::selectAll(&state, true);
-    assert(app::selectedItems(&state).size() == 2);
+    assert(app::selectedItems(&state).size() == 3);
     app::loadArchive(&state, (root / "objects.FAR").wstring());
     assert(state.back.size() == 1);
     app::travel(&state, true);
-    assert(state.current == pack.wstring() && app::selectedItems(&state).size() == 2 &&
+    assert(state.current == pack.wstring() && app::selectedItems(&state).size() == 3 &&
            app::query(&state) == L"plant");
     app::travel(&state, false);
     assert(state.current == (root / "objects.FAR").wstring() && state.forward.empty());

@@ -116,6 +116,7 @@ struct Location {
     sccontent::Kind kind = sccontent::Kind::Objects;
     bool recursive = true, archive = false, reveal = false;
     int primary = -1, entry = -1;
+    size_t cost = 0;
     POINT origin{};
     std::set<std::pair<std::wstring, int>> selected;
 };

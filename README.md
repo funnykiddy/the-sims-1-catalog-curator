@@ -94,7 +94,7 @@ Content backups are stored outside the game directory. See [Backups and recovery
 
 ## Browsing objects
 
-**Back / Forward** (Alt+Left / Alt+Right) revisit folders and archives opened in this session. Curator rereads the source and restores the filter, content type, subfolder setting, visible selections and scroll position where possible. Folder selections return after the scan finishes. Missing locations are skipped.
+**Back / Forward** (Alt+Left / Alt+Right) revisit folders and archives opened in this session. Curator rereads the source and restores the filter, content type, subfolder setting, visible selections and scroll position where possible. Folder selections return after the scan finishes. Very large selections may restore only the focused file to limit memory use. Missing locations are skipped.
 
 **Search all…** (Ctrl+Shift+F) opens a separate search window. Set a game installation or custom content folder, then add any other content folders. Each folder is scanned recursively, including supported FARs. If a folder is already shown, **Scan all** starts or refreshes the index. Search by filename, full path, archive, object name, description or GUID (decimal or hexadecimal). Open a result to select it in its folder or archive. Use Back to return.
 
