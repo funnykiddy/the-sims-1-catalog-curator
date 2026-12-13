@@ -47,14 +47,14 @@ assert manifest and 'level="asInvoker"' in manifest and "Common-Controls" in man
 assert ">PerMonitorV2</dpiAwareness>" in manifest and "\r" not in manifest
 source = Path(__file__).resolve().parent
 for p in list(source.glob("*.hpp")) + list(source.glob("app.cpp")):
-    code = p.read_text()
+    code = p.read_text(encoding="utf-8")
     assert not re.search(
         r"\b(VirtualProtect|VirtualAlloc(?:Ex)?|OpenProcess|WriteProcessMemory|CreateRemoteThread|LoadLibrary[AW]?|GetProcAddress|SetWindowsHookEx[AW]?|WinExec|CreateProcess[AW]?)\s*\(",
         code,
     ), p.name
     assert "SimCatSupport.dll" not in code and "MSVBVM60" not in code
 assert pe.OPTIONAL_HEADER.DATA_DIRECTORY[4].Size == 0  # unsigned; do not imply certification
-identity = (source / "version.h").read_text()
+identity = (source / "version.h").read_text(encoding="utf-8")
 expected_name = re.search(r'^#define CURATOR_NAME "([^"]+)"', identity, re.M).group(1)
 expected_version = re.search(r'^#define CURATOR_VERSION "([^"]+)"', identity, re.M).group(1)
 expected_date = re.search(r'^#define CURATOR_UPDATED_ISO "([^"]+)"', identity, re.M).group(1)
