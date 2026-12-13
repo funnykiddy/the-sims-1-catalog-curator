@@ -4,6 +4,8 @@
  */
 #pragma once
 #include "win_ui.hpp"
+#include <optional>
+#include <set>
 #include "object_viewer.hpp"
 #include "previews.hpp"
 #include "far.hpp"
@@ -31,6 +33,9 @@ enum {
     SelectAllFiles,
     ClearSelectedFiles,
     ExportContentInventory,
+    GoBack,
+    GoForward,
+    SearchAll,
     FolderTree = 201,
     Files,
     Filter,
@@ -103,7 +108,18 @@ struct Folder {
     std::wstring path;
     bool loaded = false;
 };
+struct Location {
+    std::wstring path, filter, focus;
+    sccontent::Kind kind = sccontent::Kind::Objects;
+    bool recursive = true, archive = false, reveal = false;
+    int primary = -1, entry = -1;
+    POINT origin{};
+    std::set<std::pair<std::wstring, int>> selected;
+};
 struct State {
+    std::vector<Location> back, forward;
+    std::optional<Location> restore;
+    bool travelling = false;
     HWND hwnd = nullptr, tree = nullptr, list = nullptr, path = nullptr, filter = nullptr,
          object = nullptr, description = nullptr, details = nullptr, badge = nullptr,
          status = nullptr, preview = nullptr;

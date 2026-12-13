@@ -226,9 +226,9 @@ inline std::array<Rect, MainCount> main(int w, int h) {
     std::array<Rect, MainCount> r{};
     int tree = std::min(280, std::max(170, w / 4)), bodyTop = 82, details = h - 224,
         bodyHeight = std::max(80, details - bodyTop - 10);
-    r[OpenFolder] = {10, 10, 108, 28};
-    r[OpenFar] = {126, 10, 96, 28};
-    r[Path] = {230, 10, w - 332, 28};
+    r[OpenFolder] = {90, 10, 108, 28};
+    r[OpenFar] = {206, 10, 96, 28};
+    r[Path] = {310, 10, w - 412, 28};
     r[Refresh] = {w - 94, 10, 84, 28};
     r[ModeLabel] = {10, 53, 44, 20};
     r[Mode] = {60, 48, tree - 50, 26};

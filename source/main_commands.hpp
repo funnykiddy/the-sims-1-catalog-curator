@@ -5,6 +5,7 @@
  */
 #pragma once
 #include "main_browser.hpp"
+#include "archive_extract.hpp"
 #include "editor.hpp"
 #include "batch_readonly.hpp"
 #include "backup_manager.hpp"
@@ -18,8 +19,7 @@
 namespace app {
 inline void selectedBatch(State* s, scselectedui::Action action) {
     sc::require(!s->archive,
-                "Selected-file batches require standalone files. Archive extraction uses the "
-                "focused entry.");
+                "Selected-file batches require standalone files. Use Extract for archives.");
     std::vector<std::wstring> paths;
     for (int id : selectedItems(s))
         paths.push_back(s->items[size_t(id)].path);
@@ -42,9 +42,13 @@ inline void selectedBatch(State* s, scselectedui::Action action) {
 }
 inline void extract(State* s) {
     sc::require(s->archive && s->selected >= 0, "Select an archive entry first");
-    auto bytes = s->selectedBytes;
+    auto ids = selectedItems(s);
+    sc::require(!ids.empty(), "Select archive entries first");
+    if (ids.size() > 1)
+        return scextract::batch(s, ids);
+    auto bytes = s->archive->entry(size_t(s->items.at(size_t(ids.front())).archiveIndex));
     scwrite::parse(bytes);
-    auto name = scfiles::basename(s->items[size_t(s->selected)].name);
+    auto name = scfiles::basename(s->items[size_t(ids.front())].name);
     const wchar_t* filter = s->kind == sccontent::Kind::Objects ? L"Sims object (*.iff)\0*.iff\0\0"
                             : s->kind == sccontent::Kind::Walls ? L"Sims wall (*.wll)\0*.wll\0\0"
                                                                 : L"Sims floor (*.flr)\0*.flr\0\0";
@@ -87,6 +91,8 @@ inline void command(State* s, int id) {
         selectAll(s, false);
         return;
     }
+    if (id == GoBack || id == GoForward)
+        return travel(s, id == GoBack);
     if (id == OpenFolder) {
         auto path = chooseFolder(s->hwnd);
         if (!path.empty())

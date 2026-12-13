@@ -17,6 +17,8 @@ inline void status(State* s, const std::wstring& value) {
     SetWindowTextW(s->status, value.c_str());
 }
 inline void actions(State* s) {
+    EnableWindow(GetDlgItem(s->hwnd, GoBack), !s->back.empty());
+    EnableWindow(GetDlgItem(s->hwnd, GoForward), !s->forward.empty());
     int count = ListView_GetSelectedCount(s->list);
     bool selected = count > 0 && s->selected >= 0 && size_t(s->selected) < s->items.size(),
          local = selected && !s->archive,
@@ -35,7 +37,9 @@ inline void actions(State* s) {
                      : s->kind == sccontent::Kind::Walls ? L"Edit wall…"
                                                          : L"Edit floor…";
     EnableWindow(GetDlgItem(s->hwnd, EditObject), selected && (s->archive || editable));
-    SetWindowTextW(GetDlgItem(s->hwnd, EditObject), editTitle);
+    auto title = s->archive && count > 1 ? L"Extract " + std::to_wstring(count) + L" files…"
+                                         : std::wstring(editTitle);
+    SetWindowTextW(GetDlgItem(s->hwnd, EditObject), title.c_str());
     SetWindowTextW(GetDlgItem(s->hwnd, ViewObject),
                    objects                             ? L"View object…"
                    : s->kind == sccontent::Kind::Walls ? L"View Wall…"
@@ -472,9 +476,9 @@ inline void syncSelection(State* s) {
     if (!s->archive)
         scanStatus(s);
     else {
-        auto message = std::to_wstring(ListView_GetSelectedCount(s->list)) +
-                       L" selected | FAR: preview/extraction uses the focused entry; file batches "
-                       L"require standalone files.";
+        auto message =
+            std::to_wstring(ListView_GetSelectedCount(s->list)) +
+            L" selected | FAR: preview shows one entry. Extract copies all selected files.";
         status(s, message);
     }
 }
@@ -531,6 +535,74 @@ inline void resizeThumbnails(State* s) {
     }
     s->pending = 0;
 }
+inline Location capture(State* s) {
+    Location v;
+    v.path = s->current;
+    v.kind = s->kind;
+    v.archive = bool(s->archive);
+    v.filter = text(s->filter);
+    v.recursive = IsDlgButtonChecked(s->hwnd, IncludeSubfolders) == BST_CHECKED;
+    v.primary = s->doc ? s->primary : -1;
+    v.focus = s->selectedPath;
+    ListView_GetOrigin(s->list, &v.origin);
+    for (auto id : selectedItems(s)) {
+        auto& item = s->items[size_t(id)];
+        v.selected.emplace(item.path, item.archiveIndex);
+        if (id == s->selected)
+            v.entry = item.archiveIndex;
+    }
+    return v;
+}
+inline void pushLocation(std::vector<Location>& list, Location value) {
+    if (list.size() >= 40)
+        list.erase(list.begin());
+    list.push_back(std::move(value));
+}
+inline void remember(State* s, const std::wstring& path) {
+    s->restore.reset();
+    if (s->travelling || s->current.empty() || !_wcsicmp(s->current.c_str(), path.c_str()))
+        return;
+    pushLocation(s->back, capture(s));
+    s->forward.clear();
+}
+inline void restoreView(State* s) {
+    if (!s->restore)
+        return;
+    auto target = std::move(*s->restore);
+    s->restore.reset();
+    s->loading = true;
+    int focused = -1;
+    for (size_t i = 0; i < s->items.size(); ++i) {
+        const auto& item = s->items[i];
+        int row = s->rowForItem[i];
+        if (row < 0 || !target.selected.count({item.path, item.archiveIndex}))
+            continue;
+        ListView_SetItemState(s->list, row, LVIS_SELECTED, LVIS_SELECTED);
+        if (item.path == target.focus && item.archiveIndex == target.entry) {
+            focused = row;
+            ListView_SetItemState(s->list, row, LVIS_FOCUSED, LVIS_FOCUSED);
+        }
+    }
+    s->loading = false;
+    select(s, selectedRow(s));
+    if (s->doc && target.primary >= 0 && focused >= 0) {
+        for (size_t i = 0; i < s->doc->objects.size(); ++i)
+            if (s->doc->objects[i].id == target.primary) {
+                SendMessageW(s->object, CB_SETCURSEL, i, 0);
+                showObject(s);
+                break;
+            }
+    }
+    if (target.reveal && focused >= 0)
+        ListView_EnsureVisible(s->list, focused, FALSE);
+    else {
+        POINT current{};
+        ListView_GetOrigin(s->list, &current);
+        ListView_Scroll(s->list, target.origin.x - current.x, target.origin.y - current.y);
+    }
+    if (target.reveal && focused < 0)
+        status(s, L"Result no longer available. Refresh the search.");
+}
 inline void loadFolder(State* s, const std::wstring& folder, const std::wstring& keep = {}) {
     // Snapshot references before clearing state: Refresh can pass current and
     // selectedPath directly, and the replacement scan must own its scope.
@@ -538,6 +610,7 @@ inline void loadFolder(State* s, const std::wstring& folder, const std::wstring&
     bool recursive = SendMessageW(s->recursiveToggle, BM_GETCHECK, 0, 0) == BST_CHECKED;
     auto next = std::make_unique<scscan::Scanner>(
         std::filesystem::path(scope), recursive, 100000, 100000, s->kind);
+    remember(s, scope);
     if (s->scan)
         s->scan->cancel();
     s->scan.reset();
@@ -605,6 +678,7 @@ inline void scanTick(State* s) {
     }
     if (!s->scan->active()) {
         sortRows(s);
+        restoreView(s);
         s->scanKeep.clear();
         actions(s);
     }
@@ -667,6 +741,7 @@ inline void root(State* s, const std::wstring& folder, const std::wstring& keep 
 inline void loadArchive(State* s, const std::wstring& path) {
     auto scope = path;
     auto reader = std::make_unique<FarReader>(scope);
+    remember(s, scope);
     if (s->scan)
         s->scan->cancel();
     s->scan.reset();
@@ -731,6 +806,54 @@ inline void thumbnailTick(State* s) {
         item.warning = wide(e.what());
     }
     item.processed = true;
+}
+inline void settings(State* s, const Location& v) {
+    s->loading = true;
+    s->kind = v.kind;
+    SendMessageW(s->mode, CB_SETCURSEL, int(v.kind), 0);
+    CheckDlgButton(s->hwnd, IncludeSubfolders, v.recursive ? BST_CHECKED : BST_UNCHECKED);
+    SetWindowTextW(s->filter, v.filter.c_str());
+    s->loading = false;
+}
+// Search and history both reopen the source, never retaining live archive handles or file bytes.
+inline void navigate(State* s, Location v, bool history = false, bool backwards = false) {
+    auto attrs = GetFileAttributesW(scfiles::extended(v.path).c_str());
+    sc::require(attrs != INVALID_FILE_ATTRIBUTES &&
+                    bool(attrs & FILE_ATTRIBUTE_DIRECTORY) != v.archive,
+                "This location is no longer available.");
+    auto old = capture(s);
+    s->travelling = true;
+    try {
+        settings(s, v);
+        if (v.archive)
+            loadArchive(s, v.path);
+        else
+            root(s, v.path);
+    } catch (...) {
+        settings(s, old);
+        s->travelling = false;
+        throw;
+    }
+    s->travelling = false;
+    if (!old.path.empty())
+        pushLocation(backwards ? s->forward : s->back, std::move(old));
+    if (!history)
+        s->forward.clear();
+    s->restore = std::move(v);
+    if (s->archive || !s->scan || !s->scan->active())
+        restoreView(s);
+}
+inline void travel(State* s, bool backwards) {
+    auto& list = backwards ? s->back : s->forward;
+    while (!list.empty()) {
+        auto target = std::move(list.back());
+        list.pop_back();
+        if (GetFileAttributesW(scfiles::extended(target.path).c_str()) == INVALID_FILE_ATTRIBUTES)
+            continue;
+        navigate(s, std::move(target), true, backwards);
+        return;
+    }
+    status(s, L"No available location in this direction.");
 }
 inline void refresh(State* s) {
     auto keep = s->selectedPath;

@@ -38,11 +38,15 @@ inline void layout(State* s) {
             rectangle.h = 250;
         place(controls[i], rectangle);
     }
+    place(GetDlgItem(s->hwnd, GoBack), {10, 10, 34, 28});
+    place(GetDlgItem(s->hwnd, GoForward), {48, 10, 34, 28});
     RECT header{0, scale(s->hwnd, 44), scale(s->hwnd, size.cx), scale(s->hwnd, 80)};
     RedrawWindow(s->hwnd, &header, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 inline void create(State* s) {
     auto hwnd = s->hwnd;
+    button(hwnd, L"←", GoBack);
+    button(hwnd, L"→", GoForward);
     button(hwnd, L"Open folder…", OpenFolder);
     button(hwnd, L"Open FAR…", OpenFar);
     button(hwnd, L"Refresh", Refresh);
@@ -217,6 +221,8 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     loadFolder(s, s->current, s->selectedPath);
                 return 0;
             }
+            if (id == Filter && event == EN_CHANGE && !s->loading)
+                s->restore.reset();
             if (id == Filter && event == EN_CHANGE) {
                 if (!s->loading)
                     filter(s, s->selectedPath);
@@ -285,6 +291,7 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 auto value = (NMLISTVIEW*)lp;
                 if (((value->uNewState ^ value->uOldState) & (LVIS_SELECTED | LVIS_FOCUSED)) &&
                     !s->selectionPending) {
+                    s->restore.reset();
                     s->selectionPending = true;
                     PostMessageW(hwnd, selectionMessage, 0, 0);
                 }
