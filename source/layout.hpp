@@ -173,6 +173,10 @@ enum Viewer {
     ViewerCanvas,
     ViewerLevelLabel,
     ViewerLevel,
+    ViewerGrid,
+    ViewerWalls,
+    ViewerAdult,
+    ViewerReset,
     ViewerCount
 };
 inline std::array<Rect, ViewerCount> viewer(int w, int h, bool storeys = false) {
@@ -189,7 +193,11 @@ inline std::array<Rect, ViewerCount> viewer(int w, int h, bool storeys = false) 
     r[ViewerName] = {322, 46, w - 468, 22};
     r[ViewerExport] = {w - 134, 44, 122, 28};
     r[ViewerStatus] = {12, h - 26, w - 24, 22};
-    r[ViewerCanvas] = {0, storeys ? 112 : 76, w, h - (storeys ? 146 : 110)};
+    r[ViewerCanvas] = {0, 112, w, h - 146};
+    r[ViewerGrid] = {318, 80, 68, 26};
+    r[ViewerWalls] = {388, 80, 72, 26};
+    r[ViewerAdult] = {462, 80, 96, 26};
+    r[ViewerReset] = {w - 90, 80, 78, 26};
     if (storeys) {
         r[ViewerLevelLabel] = {12, 84, 82, 20};
         r[ViewerLevel] = {100, 80, 210, 28};
@@ -220,12 +228,18 @@ enum Main {
     Backups,
     ModeLabel,
     Mode,
+    BackNav,
+    ForwardNav,
+    GlobalSearch,
     MainCount
 };
 inline std::array<Rect, MainCount> main(int w, int h) {
     std::array<Rect, MainCount> r{};
     int tree = std::min(280, std::max(170, w / 4)), bodyTop = 82, details = h - 224,
         bodyHeight = std::max(80, details - bodyTop - 10);
+    r[BackNav] = {10, 10, 34, 28};
+    r[ForwardNav] = {48, 10, 34, 28};
+    r[GlobalSearch] = {w - 202, 10, 102, 28};
     r[OpenFolder] = {90, 10, 108, 28};
     r[OpenFar] = {206, 10, 96, 28};
     r[Path] = {310, 10, w - 520, 28};

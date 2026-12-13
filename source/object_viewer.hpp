@@ -6,6 +6,7 @@
 #include <memory>
 #include <new>
 #include "renderer.hpp"
+#include "scale_guides.hpp"
 #include "image_export_windows.hpp"
 #include "layout.hpp"
 #include "graphics_only.hpp"
@@ -15,7 +16,8 @@ namespace scviewer {
 inline constexpr UINT refreshMessage = WM_APP + 0x474;
 inline constexpr int rotateLeft = 101, rotateRight = 102, farZoom = 103, mediumZoom = 104,
                      nearZoom = 105, centerView = 106, closeView = 107, graphicChoice = 108,
-                     exportImage = 109, storeyChoice = 110;
+                     exportImage = 109, storeyChoice = 110, grid = 111, walls = 112, person = 113,
+                     resetGuides = 114;
 /** Main-window-owned selection for its following viewer. UI-thread only.
  * Must outlive its viewer HWND; close that window before destroying the context.
  * Snapshot viewers never retain or modify this context.
@@ -101,7 +103,11 @@ inline void layout(State* s) {
                        s->status,
                        nullptr,
                        s->levelLabel,
-                       s->levelChoice};
+                       s->levelChoice,
+                       GetDlgItem(s->hwnd, grid),
+                       GetDlgItem(s->hwnd, walls),
+                       GetDlgItem(s->hwnd, person),
+                       GetDlgItem(s->hwnd, resetGuides)};
     for (size_t i = 0; i < std::size(controls); i++)
         if (controls[i]) {
             auto box = rectangles[i];
@@ -118,6 +124,11 @@ inline void render(State* s) {
     s->width = s->height = 0;
     s->panX = s->panY = 0;
     s->message.clear();
+    scguides::Options options{IsDlgButtonChecked(s->hwnd, grid) == BST_CHECKED,
+                              IsDlgButtonChecked(s->hwnd, walls) == BST_CHECKED,
+                              IsDlgButtonChecked(s->hwnd, person) == BST_CHECKED};
+    auto tiles = s->graphicsOnly ? scguides::Size{} : scguides::bounds(s->parts, s->rotation);
+    bool guides = options.grid || options.walls || options.person;
     if (!s->iff || s->parts.empty())
         s->message = s->loadFailure.empty()
                          ? L"Select an object in the main window to inspect it here."
@@ -127,7 +138,13 @@ inline void render(State* s) {
             s->image = sc::renderDirection(*s->iff, s->parts, direction(s->rotation), s->zoom);
             s->width = s->image.w;
             s->height = s->image.h;
-            s->bitmap = sc::nativeBitmap(s->image);
+            if (guides && s->width <= 3900 && s->height <= 3400) {
+                auto scene = scguides::scene(s->image, tiles, s->zoom, options);
+                s->bitmap = sc::nativeBitmap(scene);
+                s->width = scene.w;
+                s->height = scene.h;
+            } else
+                s->bitmap = sc::nativeBitmap(s->image);
         } catch (const std::exception& e) {
             if (!strcmp(e.what(), "Object has no visible sprites in this direction"))
                 s->message = L"No visible sprites for this rotation.\nTry another angle.";
@@ -142,7 +159,20 @@ inline void render(State* s) {
                             0);
     wchar_t text[320];
     const wchar_t* name = s->zoom == 3 ? L"Near" : s->zoom == 2 ? L"Medium" : L"Far";
-    if (s->graphicsOnly)
+    if (guides && !s->bitmap.empty()) {
+        auto bounds =
+            tiles.x ? std::to_wstring(tiles.x) + L" × " + std::to_wstring(tiles.y) + L" tile bounds"
+                    : L"Unknown tile bounds";
+        swprintf(text,
+                 320,
+                 L"%ls | %ls | %d × %d px | %ls",
+                 name,
+                 bounds.c_str(),
+                 s->image.w,
+                 s->image.h,
+                 s->width == s->image.w ? L"Too large for guides"
+                                        : L"Approximate scale • Export omits guides");
+    } else if (s->graphicsOnly)
         swprintf(text,
                  320,
                  L"%ls | Graphics-only DGRP %d | Rotation %d/4 | %d x %d px | No active object "
@@ -416,6 +446,10 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (b.id == closeView)
                     s->close = control;
             }
+            scui::button(hwnd, L"Grid", grid, BS_AUTOCHECKBOX);
+            scui::button(hwnd, L"Walls", walls, BS_AUTOCHECKBOX);
+            scui::button(hwnd, L"Adult", person, BS_AUTOCHECKBOX);
+            scui::button(hwnd, L"Reset", resetGuides);
             s->graphicLabel = CreateWindowExW(0,
                                               L"STATIC",
                                               L"Stored state",
@@ -536,6 +570,14 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     populateStates(s, s->graphicState);
                     loadState(s);
                 }
+            } else if (id >= grid && id <= resetGuides && HIWORD(wp) == BN_CLICKED) {
+                if (id == resetGuides) {
+                    for (int n = grid; n <= person; ++n)
+                        CheckDlgButton(hwnd, n, BST_UNCHECKED);
+                    s->rotation = 0;
+                    s->zoom = 3;
+                }
+                render(s);
             } else if (id == exportImage)
                 saveImage(s);
             else if (id == closeView)

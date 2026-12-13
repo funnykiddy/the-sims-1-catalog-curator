@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #include "renderer.hpp"
+#include "scale_guides.hpp"
 #include <cassert>
 #include <filesystem>
 using sc::Bytes;
@@ -89,6 +90,25 @@ expectError(const sc::Iff& iff, const std::vector<sc::ObjectPart>& parts, int d,
     assert(failed);
 }
 int main(int argc, char** argv) {
+    {
+        std::vector<sc::ObjectPart> parts{{1, 0, 0, 0, 0}, {1, -1, 0, 0, 0}};
+        sc::Image sample(16, 24);
+        sample.px.front() = {255, 0, 0, 255};
+        auto original = sc::nativeBitmap(sample);
+        for (int rotation = 0; rotation < 4; ++rotation) {
+            auto tiles = scguides::bounds(parts, rotation);
+            assert(tiles.x == 2 - rotation % 2 && tiles.y == 1 + rotation % 2);
+            for (int zoom = 1; zoom <= 3; ++zoom) {
+                auto room = scguides::scene(sample, tiles, zoom, {true, true, true});
+                assert(room.w == 7 * (16 << (zoom - 1)) + 16);
+                assert(room.h >= (232 >> (3 - zoom)));
+                assert(std::count_if(room.px.begin(), room.px.end(), [](auto c) {
+                           return c.r == 255 && c.g == 0 && c.a == 255;
+                       }) == 1);
+                assert(sc::nativeBitmap(sample) == original);
+            }
+        }
+    }
     assert(argc == 1 || argc == 3);
     if (argc == 3)
         std::filesystem::create_directories(argv[2]);

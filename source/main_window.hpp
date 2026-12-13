@@ -31,16 +31,16 @@ inline void layout(State* s) {
                        GetDlgItem(s->hwnd, DeleteIff),
                        GetDlgItem(s->hwnd, Backups),
                        s->modeLabel,
-                       s->mode};
+                       s->mode,
+                       GetDlgItem(s->hwnd, GoBack),
+                       GetDlgItem(s->hwnd, GoForward),
+                       GetDlgItem(s->hwnd, SearchAll)};
     for (size_t i = 0; i < r.size(); i++) {
         auto rectangle = r[i];
         if (i == sclayout::Object || i == sclayout::Mode)
             rectangle.h = 250;
         place(controls[i], rectangle);
     }
-    place(GetDlgItem(s->hwnd, GoBack), {10, 10, 34, 28});
-    place(GetDlgItem(s->hwnd, GoForward), {48, 10, 34, 28});
-    place(GetDlgItem(s->hwnd, SearchAll), size.cx - 202, 10, 102, 28);
     RECT header{0, scale(s->hwnd, 44), scale(s->hwnd, size.cx), scale(s->hwnd, 80)};
     RedrawWindow(s->hwnd, &header, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
