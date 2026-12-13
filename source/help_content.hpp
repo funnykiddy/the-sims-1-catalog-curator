@@ -61,6 +61,8 @@ For multi-storey objects such as elevators, the Storey selector shows drawable b
 
 Noninteractive multi-tile portal pads with graphic 0, no local DGRP 0 and no dynamic layers can retain a copied state count. They are omitted from static drawing. Real DGRP 0 resources, other missing declared graphics and visible dynamic layers remain subject to the usual validation. This is stored graphics viewing, not script execution or running elevator animation.
 
+In View object, Grid, Walls and Adult show approximate size references at the selected zoom. Tile bounds describe drawable parts, including gaps. The base of a cropped sprite is estimated. Reset clears guides and restores the initial angle and Near zoom. Guides never appear in thumbnails or exports.
+
 The browser preview and Save thumbnail use default state 0 on the lowest drawable storey. Export image in the viewer saves the selected storey/state/angle/zoom; multi-storey filenames include the relative level to distinguish exports. Changing storey or viewing a graphics-only file does not modify its IFF.)"},
     {"selection",
      "Select multiple files",
@@ -72,7 +74,7 @@ The browser preview and Save thumbnail use default state 0 on the lowest drawabl
 6. Stop ends remaining work; completed operations stay applied. The final report lists results, failures, recovery paths for moves and unprocessed paths after Stop. Select/copy the report if useful. Uncertain outcomes should be inspected before retrying.
 7. Moves preserve filenames and require a game-loadable destination. Recycling applies to whole files on supported fixed local drives. Both operations verify an external backup before proceeding. Use Manage backups to recover moved, edited or recycled files. Read-only actions change attributes only.
 
-Filtering preserves only selections still visible; hidden results are not part of a selected-files batch. Changing folder/mode or Refresh rebuilds selection. Select all while a scan is still running selects currently shown rows, not files discovered afterward. Archive entries support multiple selection for browsing, but preview/extraction uses one focused entry; write batches require standalone files.
+Filtering preserves only selections still visible; hidden results are not part of a selected-files batch. Changing folder/mode or Refresh rebuilds selection. Select all while a scan is still running selects currently shown rows, not files discovered afterward. In a FAR, preview follows one selected file. Extract copies all selected entries. Move, recycle and read-only changes require standalone files.
 
 Limits: 1-4096 paths per selected-files batch, 2 million source-path characters for review, and 256 MB per content file. Preparation and rechecking can be stopped between read chunks; a Windows move/recycle call already in progress must finish before Stop is handled. Keep the game closed when moving/recycling assets.)"},
     {"surfaces",
@@ -212,7 +214,11 @@ The operation applies to the entire IFF, including every object in it. No is the
 Tip: Restore a removed file through the Recycle Bin or Manage backups.)"},
     {"far",
      "Browse FAR archives",
-     R"(Choose Open FAR to browse supported uncompressed FAR v1a/v1b entries. You can view rendered objects and export their images.
+     R"(Back and Forward (Alt+Left and Alt+Right) revisit folders and archives. Search all (Ctrl+Shift+F) scans selected folders recursively, including supported archives. Search for paths, names, descriptions and GUIDs. Open a result in the browser. Use Scan all after adding, moving or removing files.
+
+Choose Open FAR to browse supported uncompressed FAR v1a/v1b entries. You can view rendered objects and export their images.
+
+Use the Object dropdown to view different primary objects without extraction. Extraction includes the entire IFF. Ctrl or Shift selects several files. Ctrl+A selects all visible entries. Choose Extract, pick one folder and choose whether to number or skip duplicate names. Cancel keeps completed files.
 
 Archive entries are read-only. The Show list selects objects, walls or floors. Choose Extract file to create a standalone file with its matching .iff, .wll or .flr extension, then edit the extracted copy. Extraction does not overwrite an existing file or change the FAR archive.
 

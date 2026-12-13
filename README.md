@@ -3,7 +3,7 @@
 An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
 Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
-Version: `v1.0.0-prerelease4` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
+Version: `v1.0.0-prerelease5` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
 > **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 
@@ -45,7 +45,7 @@ Developer documents: [CONTRIBUTING.md](CONTRIBUTING.md) (setup and checks) · [A
 - Explicitly save generated catalog thumbnails into an IFF.
 - Scan folders for duplicate 32-bit object GUIDs, then compare objects and apply reviewed repairs.
 - Verified external backups, a backup manager and undo for every content change.
-- Read-only browsing of FAR archives, with extraction of standalone IFFs.
+- Search across folders and FAR archives, revisit locations and extract several files at once.
 - Regenerate angled wall views, import PNGs, and rebuild smaller floor views from Near artwork.
 - Export a content inventory CSV for loose files and supported FAR entries.
 - Built-in searchable help (**F1**).
@@ -87,12 +87,18 @@ The main window starts at 800 × 600 logical pixels and is resizable. Windows an
 | Restore a backup | Yes | Yes (current file saved first, as an undo copy) |
 | Clear / set read-only on all IFFs | Windows attribute only | No |
 | Delete IFF | Recycles the file | Yes |
-| Extract IFF from FAR | Creates a new standalone IFF | n/a |
+| Extract from FAR | Creates new standalone files | n/a |
 | Preset management | No (writes the preset library only) | n/a |
 
 Content backups are stored outside the game directory. See [Backups and recovery](#backups-and-recovery).
 
 ## Browsing objects
+
+**Back / Forward** (Alt+Left / Alt+Right) revisit folders and archives opened in this session. Curator rereads the source and restores the filter, content type, subfolder setting, visible selections and scroll position where possible. Folder selections return after the scan finishes. Missing locations are skipped.
+
+**Search all…** (Ctrl+Shift+F) opens a separate search window. Set a game installation or custom content folder, then add any other content folders. Each folder is scanned recursively, including supported FARs. If a folder is already shown, **Scan all** starts or refreshes the index. Search by filename, full path, archive, object name, description or GUID (decimal or hexadecimal). Open a result to select it in its folder or archive. Use Back to return.
+
+Search covers objects, walls and floors. Each supported object definition has a row, including multi-tile parts that lead to their primary object. Missing text can limit results to paths or resource labels. Search checks the preferred catalog language and up to 4,096 description bytes. The session index holds up to 100,000 rows or 48 million UTF-16 units of text. Stopped or limited scans show partial results. Use **Scan all** after external changes. No index is saved on disk.
 
 ### Folders and recursion
 
@@ -213,6 +219,8 @@ Enabling an age group does not add missing animations or behavior; scripts can s
 ## Object viewer and image export
 
 ### Opening a viewer
+
+**Grid**, **Walls** and **Adult** toggle independent size references in the viewer. The grid uses 128 × 64 pixels per Near tile. Walls use 232 pixels of Near artwork. The original adult silhouette is an approximate 160-pixel reference. These measurements halve at each smaller zoom. Tile bounds describe drawable parts on the current storey, including any gaps. The shaded rectangle is omitted for unknown or oversized bounds. A cropped sprite uses an estimated base, so a hanging object may appear lower than in game. Guides do not determine placement or routing. **Reset** clears the guides and restores the initial rotation and Near zoom. Exports and catalog thumbnails omit guides.
 
 **View object** on the main screen opens a window that follows the selected object. The same button inside **Edit object** and **Edit interactions** opens an independent viewer owned by that editor. It leaves unsaved edits in place and closes with the editor.
 
@@ -443,7 +451,10 @@ describes the files on disk and leaves in-game load order to the game.
 **Open FAR** supports read-only browsing of uncompressed FAR v1a/v1b entries.
 
 - Entries with mismatched lengths are listed with an error and are unavailable for preview or extraction.
-- **Extract IFF** creates a standalone IFF at a new path and opens its folder.
+- The **Object … of …** dropdown switches between primary definitions inside one IFF. View them without extracting. Extraction always copies the complete file.
+- **Extract file…** keeps the single-file Save As workflow and opens the destination folder.
+- Select multiple entries with Ctrl, Shift or Ctrl+A, choose **Extract … files…** and pick one folder. Curator keeps filenames and discards internal folder paths. Choose automatic numbering or skip duplicate names. Existing files are preserved.
+- Each new file is verified byte for byte. Cancellation stops between entries and keeps completed copies. The summary includes the first renames, skips and failures. The archive stays open.
 - Archive content cannot be edited; only standalone files are supported for editing.
 
 ## Limits

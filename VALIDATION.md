@@ -1,3 +1,15 @@
+# Validation for v1.0.0-prerelease5
+
+The portable geometry tests include the new navigation and viewer controls. The view tests cover all rotations and zooms, tile bounds and preservation of the input image. The self-contained Windows inventory test also exercises multi-entry extraction, name collisions, malformed entries, cancellation, path confinement, indexed search, multi-object selection and archive history.
+
+Use the Actions run for the exact commit to check execution status. The interactive checks below require a desktop and disposable content.
+
+1. Switch between a folder and a FAR, then back and forward. Verify subfolders, filter, selection, scrolling and missing locations.
+2. Search separate game and download roots. Open loose and archived results. Stop and refresh after moving a file.
+3. Select different primary objects inside a FAR, then extract several objects, walls and floors. Check duplicate handling, cancellation and the summary.
+4. Compare all three zooms in Legacy Collection with the reference guides. Check a multi-tile object and a wall hanging. Verify exported images omit the guides.
+5. Check minimum window sizes, mixed DPI, Shell dialogs, Recycle Bin, Defender and SmartScreen. Repeat compatibility checks with original CD installations.
+
 # Validation for v1.0.0-prerelease4
 
 - The supplied plaid wall was used as a read-only input. Regeneration replaced all six angled images in a disposable copy. A separate import test replaced only the three right views. Each copy reopened with its original dimensions and transparency. An independent parser checked the resource map, palette, catalog and byte-identical flat and corner frames in the regenerated copy.

@@ -1,5 +1,14 @@
 # Release history
 
+## v1.0.0-prerelease5 — development build
+
+- Extract multiple selected IFF, wall or floor entries from a FAR into one folder. Choose how to handle name collisions and review completed, skipped and failed entries.
+- Browse primary objects inside an archived IFF without triggering a write warning when the dropdown gains focus or closes.
+- Return to folders and FAR archives with Back and Forward, including the previous filter and selection.
+- Search multiple content folders and supported FAR entries by catalog text, filename, path or GUID. Open matching entries in the browser.
+- Compare object sizes with optional isometric grid, wall and adult guides in the viewer. Saved images remain unchanged.
+- Include the post-prerelease4 loose skin inventory fix and Windows test corrections.
+
 ## v1.0.0-prerelease4 — December 11, 2026
 
 - Added angled artwork editing to the standalone wall viewer. Regenerate the left

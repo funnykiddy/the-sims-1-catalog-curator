@@ -4,7 +4,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "content_inventory_ui.hpp"
+#include "main_window.hpp"
 #include <cassert>
 
 namespace fs = std::filesystem;
@@ -64,6 +64,122 @@ static void writeFixture(const fs::path& path, const sc::Bytes& bytes) {
         throw std::runtime_error("Cannot write test fixture " + path.u8string() + ": " +
                                  error.what());
     }
+}
+static void browserChecks(const fs::path& root, const sc::Bytes& iff) {
+    auto out = root / "Extracted";
+    assert(fs::create_directory(out));
+    auto multi = iff;
+    auto second = scwrite::newResource("OBJD", 8, 0, "Other");
+    second.data.resize(190);
+    second.data[0] = 138;
+    second.data[82] = 9;
+    scwrite::append(multi, second);
+    auto strings = scwrite::newResource("CTSS", 9, 0, "Catalog");
+    sccatalog::StringTable table({0xff, 0xff, 0, 0});
+    table.records = {{1, "Orange flowers", ""}, {1, "Autumn bouquet", ""}};
+    strings.data = table.bytes();
+    scwrite::append(multi, strings);
+    auto pack = root / "garden.far";
+    auto original = archive({{"one/plant.iff", iff},
+                             {"broken.iff", {'x'}},
+                             {"two/plant.iff", multi},
+                             {"../away.iff", iff},
+                             {"NUL.iff", iff},
+                             {"file:stream.iff", iff}});
+    writeFixture(pack, original);
+    app::FarReader reader(pack.wstring());
+    auto always = [](size_t, const auto&) { return true; };
+    auto kind = sccontent::Kind::Objects;
+    auto summary = scextract::run(reader, {0, 1, 2, 3, 4, 5}, kind, out.wstring(), true, always);
+    assert(summary.saved == 3 && summary.renamed == 1 && summary.failed == 3);
+    assert(scbackup::read((out / "plant.iff").wstring()) == iff);
+    assert(scbackup::read((out / "plant (2).iff").wstring()) == multi);
+    assert(!fs::exists(root / "away.iff") && fs::exists(out / "away.iff"));
+    auto skipped = scextract::run(reader, {0, 2}, kind, out.wstring(), false, always);
+    assert(skipped.skipped == 2 && !skipped.saved);
+    auto cancelled = scextract::run(
+        reader, {0, 2}, kind, out.wstring(), true, [](size_t i, const auto&) { return i == 0; });
+    assert(cancelled.saved == 1 && !fs::exists(out / "plant (4).iff"));
+    assert(scbackup::read((out / "plant.iff").wstring()) == iff);
+    assert(scbackup::read(pack.wstring()) == original);
+    scsearch::Index index;
+    scinventory::Options options;
+    options.include[3] = false;
+    scinventory::Scan search(root.wstring(), options);
+    search.visit = [&](auto type, const auto& source, const auto& bytes, int entry) {
+        index.add(root.wstring(), type, source, bytes, entry);
+    };
+    run(search);
+    bool found = false, loose = false, packed = false;
+    app::Location match;
+    for (auto& hit : index.rows) {
+        if (hit.key.find(L"autumn bouquet") != hit.key.npos && hit.entry == 2) {
+            match = hit.location();
+            assert(match.path == pack.wstring() && match.primary == 8 && match.archive);
+            found = true;
+        }
+        if (hit.key.find(L"0x00000042") != hit.key.npos) {
+            if (hit.entry < 0)
+                loose = true;
+            else
+                packed = true;
+        }
+    }
+    assert(found && loose && packed);
+
+    // Exercise actual Win32 controls without invoking startup vault maintenance.
+    scui::instance = GetModuleHandleW(nullptr);
+    scui::font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+    INITCOMMONCONTROLSEX init{sizeof(init), ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES};
+    assert(InitCommonControlsEx(&init));
+    app::State state;
+    auto owner = CreateWindowExW(0,
+                                 L"STATIC",
+                                 L"Test",
+                                 WS_OVERLAPPEDWINDOW,
+                                 0,
+                                 0,
+                                 800,
+                                 600,
+                                 nullptr,
+                                 nullptr,
+                                 scui::instance,
+                                 nullptr);
+    assert(owner);
+    state.hwnd = owner;
+    SetWindowLongPtrW(owner, GWLP_USERDATA, (LONG_PTR)&state);
+    state.list =
+        scui::control(owner, WC_LISTVIEWW, L"", app::Files, LVS_ICON | LVS_SHAREIMAGELISTS);
+    state.object = scui::control(owner, L"COMBOBOX", L"", app::ObjectChoice, CBS_DROPDOWNLIST);
+    state.objectLabel = scui::label(owner, L"");
+    state.filter = scui::edit(owner, app::Filter);
+    state.preview = scui::label(owner, L"");
+    state.badge = scui::label(owner, L"");
+    state.status = scui::label(owner, L"");
+    app::navigate(&state, match);
+    assert(state.doc && state.doc->objects.size() == 2 && state.primary == 8);
+    for (int event : {CBN_SETFOCUS, CBN_DROPDOWN, CBN_CLOSEUP, CBN_KILLFOCUS})
+        app::procedure(
+            owner, WM_COMMAND, MAKEWPARAM(app::ObjectChoice, event), (LPARAM)state.object);
+    SendMessageW(state.object, CB_SETCURSEL, 0, 0);
+    app::procedure(
+        owner, WM_COMMAND, MAKEWPARAM(app::ObjectChoice, CBN_SELCHANGE), (LPARAM)state.object);
+    assert(state.primary == 7 && state.viewerSelection.primary == 7);
+    SetWindowTextW(state.filter, L"plant");
+    app::filter(&state, state.selectedPath);
+    app::selectAll(&state, true);
+    assert(app::selectedItems(&state).size() == 2);
+    app::loadArchive(&state, (root / "objects.FAR").wstring());
+    assert(state.back.size() == 1);
+    app::travel(&state, true);
+    assert(state.current == pack.wstring() && app::selectedItems(&state).size() == 2 &&
+           app::query(&state) == L"plant");
+    app::travel(&state, false);
+    assert(state.current == (root / "objects.FAR").wstring() && state.forward.empty());
+    DestroyWindow(owner);
+    ImageList_Destroy(state.images);
+    puts("PASS: batch collision, unsafe paths, cancellation, search, archive dropdown and "
+         "navigation");
 }
 int wmain() try {
     wchar_t temp[MAX_PATH + 1]{}, name[MAX_PATH + 1]{};
@@ -136,6 +252,7 @@ int wmain() try {
         stopped.step();
     stopped.finish("Stopped by test");
     assert(!stopped.active() && stopped.report.partial && stopped.report.rows > 0);
+    browserChecks(root, iff);
     puts("PASS: loose and FAR records, matching fingerprints, skipped entries, scope and partial "
          "CSV");
     return 0;

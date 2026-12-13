@@ -1,6 +1,6 @@
 # Architecture and ownership
 
-This describes v1.0.0-prerelease4. Earlier release decisions are in
+This describes v1.0.0-prerelease5. Earlier release decisions are in
 [CHANGELOG.md](CHANGELOG.md) and [DESIGN_NOTES.md](DESIGN_NOTES.md).
 
 ## Module boundaries
@@ -57,6 +57,13 @@ successful `CoInitializeEx`, including `S_FALSE`, is balanced once by `CoUniniti
 File handles, directory searches and backup locks are likewise exclusive scopes;
 they cannot be copied/moved accidentally. `verify_ownership.cpp` checks COM ownership
 with counted fake references without a Windows dependency.
+
+## Browsing and inspection
+
+- The main state keeps up to 40 locations in each direction. History stores paths, archive entry indexes and view settings. Returning reopens the source and matches items after sorting. A new user selection cancels deferred restoration.
+- The session search index consumes complete files from the incremental inventory scanner on a timer. Its virtual list stores row indexes. Results route through the same navigation logic as history. **Scan all** rebuilds the index.
+- Archive extraction fixes the selected manifest indexes before prompting. The reader and directory guard stay open while files are created and verified, one at a time.
+- The viewer composites reference layers into a separate display image. Export still reads the original rendered pixels.
 
 ## Selection, editing and writes
 
