@@ -40,6 +40,7 @@ struct Template {
     Image image;
     std::vector<Pixel> palette;
     scsurface::Range packets;
+    scsurface::LiteralAngle literal;
 };
 inline Template readAngle(const Document& wall, const Frame& frame) {
     scsurface::Legacy sprite(spriteBytes(wall, frame.zoom));
@@ -47,6 +48,9 @@ inline Template readAngle(const Document& wall, const Frame& frame) {
     Template result;
     result.palette = scsurface::wallPalette(resource(wall, "PALT", sprite.palette));
     result.image = sprite.decode(result.palette, frame.index, &result.packets);
+    if (sprite.version == 505)
+        scsurface::maskLiteralAngle(
+            sprite.bytes, result.packets, frame, result.image, &result.literal);
     return result;
 }
 
@@ -218,7 +222,17 @@ inline std::optional<Replacement> stage(const Template& target, const Image& ima
         }
     if (std::equal(mapped.px.begin(), mapped.px.end(), target.image.px.begin(), equal))
         return std::nullopt;
-    auto rows = encodeRows(mapped, indices);
+    auto rows = target.literal.rows;
+    if (rows.empty())
+        rows = encodeRows(mapped, indices);
+    else {
+        for (int y = 0; y < image.h; ++y)
+            for (int x = 0; x < image.w; ++x) {
+                auto i = size_t(y) * image.w + x;
+                if (mapped.px[i].a)
+                    rows.at(target.literal.offsets.at(y) + x) = indices[i];
+            }
+    }
     return Replacement{target.packets, std::move(mapped), std::move(rows)};
 }
 

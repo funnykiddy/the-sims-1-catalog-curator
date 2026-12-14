@@ -93,7 +93,7 @@ Limits: 1-4096 paths per selected-files batch, 2 million source-path characters 
 
 The original SimWallCat readme describes walls/floors being sorted by price. Changing a price also changes its in-game cost; this is not an independent drag-and-drop order. Legacy Collection sorting has not been verified here. Existing object category presets, interaction editing and object-GUID repairs remain object features.
 
-Limits: standalone .wll/.flr files and uncompressed FAR v1 entries; STR# 0 catalog text; supported local SPR# 504/1000/1001 wall images, SPR2 1000/1001 floor images and local palettes. Angle regeneration needs supported wall outlines and a complete flat texture. The angled views share the original palette. FAR entries are view-only. Missing/external images, unsupported formats and truncated data are reported. Text editing can remain available without a preview.)"},
+Limits: standalone .wll/.flr files and uncompressed FAR v1 entries; STR# 0 catalog text; supported local SPR# 504/505/1000/1001 wall images, SPR2 1000/1001 floor images and local palettes. Angle regeneration needs supported wall outlines and a complete flat texture. The angled views share the original palette. FAR entries are view-only. Missing/external images, unsupported formats and truncated data are reported. Text editing can remain available without a preview.)"},
     {"organize",
      "Create folders and move files",
      R"(Create a folder: select its parent in the folder tree, then choose File > Create new folder. Enter one Windows folder name and choose Create. This creates a child of the currently selected folder, refreshes the tree and reports its full path. An existing folder is not replaced.

@@ -265,6 +265,8 @@ The viewer shows **Original** and **Preview** side by side for staged views. The
 - From the main window, **Save angles…** confirms the full path and checks the source again before replacing the wall with a verified backup.
 - From **Edit wall**, choose **Apply angles**, then **Save** in the editor to write the staged images and catalog edits together with one backup.
 
+Curator reads SPR# wall sprite versions 504, 505, 1000 and 1001. Saving a supported wall keeps its original sprite version. For version 505 walls with standard zero-padded angled views, Curator masks the triangular margins while keeping palette colour zero visible inside the artwork.
+
 Regeneration requires the usual sizes for all six angle sprites and a complete 128 × 232 flat texture in the Near sprite. Import also works on supported angle canvases whose unusual outlines prevent regeneration. The wall keeps its flat and corner views, catalog text, palette, and other resources. Straight joins can retain a visible pattern seam.
 
 ## Regenerating smaller floor views

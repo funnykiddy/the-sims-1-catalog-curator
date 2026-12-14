@@ -142,6 +142,86 @@ static scwrite::Resource patternedWallSprite(int zoom, uint32_t version, bool bi
     return legacyFrames(
         scsurface::wallSpriteId(zoom), {frames[0], frames[1], flat, flat}, version, big);
 }
+// Full-width literal rows with triangular padding, including a real index-zero
+// pixel in the middle. Build independent test art instead of shipping a wall.
+static Bytes paddedAngle(int zoom, int side, bool coloredMargin = false) {
+    const int w = 16 << (zoom - 1), h = (272 >> (3 - zoom)) - (side ? 0 : 1);
+    const int start = side ? (8 >> (3 - zoom)) : std::array<int, 3>{3, 4, 8}[zoom - 1];
+    Bytes b(4);
+    wallWord(b, h, 2, false);
+    wallWord(b, w, 2, false);
+    b.insert(b.end(), {0, 0});
+    for (int y = 0; y < start; ++y)
+        b.insert(b.end(), {9, 1});
+    for (int y = start; y < h; ++y) {
+        b.insert(b.end(), {4, uint8_t(w + 4), 3, uint8_t(w)});
+        for (int x = 0; x < w; ++x) {
+            // Fill an interior band. Leave index zero at both outer edges.
+            uint8_t color = (y >= w && y < 3 * w && y != h / 2) ? 128 : 0;
+            if (coloredMargin && y == start && x == 0)
+                color = 128;
+            b.push_back(color);
+        }
+    }
+    b.insert(b.end(), {5, 0, 0x89, 0xab});
+    return b;
+}
+static void verifyLiteral505() {
+    using scsurface::Kind;
+    auto gray = palette();
+    gray.data.resize(16);
+    gray.data[4] = 0;
+    gray.data[5] = 1;
+    for (unsigned i = 0; i < 256; ++i)
+        gray.data.insert(gray.data.end(), 3, uint8_t(i));
+    std::vector<scwrite::Resource> parts{strings(), gray};
+    for (int z = 1; z <= 3; ++z) {
+        auto standard = patternedWallSprite(z, 505, false);
+        scsurface::Legacy sprite(standard.data);
+        auto f = sprite.frames[2];
+        Bytes flat(standard.data.begin() + f.begin, standard.data.begin() + f.end);
+        parts.push_back(legacyFrames(scsurface::wallSpriteId(z),
+                                     {paddedAngle(z, 0), paddedAngle(z, 1), flat, flat},
+                                     505,
+                                     false));
+    }
+    const scsurface::Document original(file(parts), Kind::Walls);
+    assert(original.frames().size() == 12);
+    scwall::Draft draft(original);
+    draft.regenerate();
+    assert(draft.count() == 6);
+    scsurface::Document regenerated(draft.build(), Kind::Walls);
+    for (int z = 1; z <= 3; ++z) {
+        auto& before = scwall::spriteBytes(original, z);
+        auto& after = scwall::spriteBytes(regenerated, z);
+        auto sprite = scsurface::Legacy(after);
+        assert(sprite.version == 505 && before.size() == after.size());
+        assert(std::equal(before.begin() + sprite.frames[2].begin,
+                          before.end(),
+                          after.begin() + sprite.frames[2].begin));
+        for (unsigned side : {0u, 1u}) {
+            scsurface::Frame f{scsurface::wallSpriteId(z), side, z, true};
+            auto a = original.image(f), b = regenerated.image(f);
+            assert(a.px[(a.h / 2) * a.w].a == 255 && a.px[(a.h / 2) * a.w].r == 0);
+            assert(!a.px[(a.h - 1) * a.w + (side ? 0 : a.w - 1)].a);
+            assert(a.px[(a.h - 1) * a.w + (side ? a.w - 1 : 0)].a == 255);
+            for (size_t i = 0; i < a.px.size(); ++i)
+                assert(a.px[i].a == b.px[i].a);
+            auto target = scwall::readAngle(regenerated, f);
+            assert(!target.literal.rows.empty());
+            auto stored = original.image(f);
+            scwall::Draft noop(original);
+            noop.import(f, stored);
+            assert(noop.build() == original.original);
+        }
+    }
+    // A nonzero corner is artwork, not permission to clip a rectangle.
+    auto unusual = legacyFrames(2049, {paddedAngle(3, 0, true)}, 505, false);
+    scsurface::Document other(file({strings(), gray, unusual}), Kind::Walls);
+    auto target = scwall::readAngle(other, {2049, 0, 3, true});
+    assert(target.literal.rows.empty() && target.image.px[8 * 64].a == 255);
+    fails([&] { scwall::wallColumns(target.image, 232, -0.5f); });
+}
 static void verifyWallAngles(uint32_t version, bool big) {
     using scsurface::Kind;
     auto gray = palette();
@@ -429,6 +509,11 @@ int main(int argc, char** argv) {
     verifyFloorScaling(1001);
     puts("PASS: bicubic downsampling averages fine detail; SPR2 floor zooms reuse Near colors and "
          "preserve other frames, alpha, depth and placement");
+    verifyLiteral505();
+    verifyWallAngles(505, false);
+    verifyWallAngles(505, true);
+    puts("PASS: SPR# 505 literal margins, opaque index zero, all zooms and preserved sprite "
+         "version");
     verifyWallAngles(504, false);
     verifyWallAngles(1000, true);
     verifyWallAngles(1001, false);
@@ -436,7 +521,7 @@ int main(int argc, char** argv) {
          "transparency, untouched sprite payloads, preserved packet markers and atomic draft "
          "failure");
     using sccontent::Kind;
-    for (auto version : {504u, 1000u, 1001u})
+    for (auto version : {504u, 505u, 1000u, 1001u})
         for (bool big : {false, true})
             for (uint32_t pal : {0u, 1u}) {
                 auto b = wall(-3, version, big, pal);
@@ -506,7 +591,17 @@ int main(int argc, char** argv) {
     auto object = scwrite::newResource("OBJD", 1, 0, "");
     fails([&] { scsurface::Document d(file({object}), Kind::Walls); });
     fails([&] { scsurface::Document d(b, Kind::Objects); });
-    auto bad = legacy(2049);
+    fails([&] {
+        scsurface::Document d(wall(-3, 506), Kind::Walls);
+        d.image();
+    });
+    auto bad = legacy(2049, 505);
+    bad.data[12] = 0;
+    fails([&] {
+        scsurface::Document d(file({strings(), palette(), bad}), Kind::Walls);
+        d.image();
+    });
+    bad = legacy(2049);
     bad.data[12] = 0;
     fails([&] {
         scsurface::Document d(file({strings(), palette(), bad}), Kind::Walls);
@@ -563,7 +658,7 @@ int main(int argc, char** argv) {
         if (mode < 4)
             assert(!f.moved);
     }
-    puts("PASS: wall SPR# 504/1000/1001, both byte orders, palette 0/1, floor SPR2 and known "
+    puts("PASS: wall SPR# 504/505/1000/1001, both byte orders, palette 0/1, floor SPR2 and known "
          "pixels");
     puts("PASS: localized surface edits preserve other translations, original price spelling, "
          "comments, extra strings, tails, opaque chunks and images; invalid/oversized inputs "

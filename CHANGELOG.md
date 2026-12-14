@@ -2,6 +2,7 @@
 
 ## v1.0.0-prerelease5 — development build
 
+- Open and edit SPR# version 505 walls. Regenerate and import supported angled views while preserving their original sprite version and padding.
 - Extract multiple selected IFF, wall or floor entries from a FAR into one folder. Choose how to handle name collisions and review completed, skipped and failed entries.
 - Browse primary objects inside an archived IFF without triggering a write warning when the dropdown gains focus or closes.
 - Return to folders and FAR archives with Back and Forward, including the previous filter and selection.

@@ -2,6 +2,8 @@
 
 The portable geometry tests include the new navigation and viewer controls. The view tests cover all rotations and zooms, tile bounds and preservation of the input image. The self-contained Windows inventory test also exercises multi-entry extraction, name collisions, malformed entries, cancellation, path confinement, indexed search, multi-object selection and archive history.
 
+A user-supplied SPR# 505 wall was tested in memory. The reader decoded all 12 views. Catalog edits preserved all three sprite resources. Regeneration changed six angled views, and single and scaled imports were checked on both sides. Reopening each draft verified the original sprite version, palette, transparency and unchanged flat and corner frames. Synthetic tests cover both byte orders, literal rows with zero padding, interior use of palette index zero, unexpected corners, invalid offsets and unsupported versions. The supplied wall is excluded from the repository.
+
 Use the Actions run for the exact commit to check execution status. The interactive checks below require a desktop and disposable content.
 
 1. Switch between a folder and a FAR, then back and forward. Verify subfolders, filter, selection, scrolling and missing locations.

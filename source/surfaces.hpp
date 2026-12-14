@@ -56,9 +56,11 @@ struct Legacy {
         version = u32(0);
         uint32_t count = u32(4);
         palette = u32(8);
-        sc::require((version == 504 || version == 1000 || version == 1001) && count > 0 &&
-                        count <= 256,
-                    "Unsupported SPR# version or frame count");
+        // 505 uses the same frame offset table as 504. Retain the original
+        // version word when rewriting angle packets.
+        sc::require(version == 504 || version == 505 || version == 1000 || version == 1001,
+                    "Unsupported SPR# sprite version");
+        sc::require(count > 0 && count <= 256, "Invalid SPR# frame count");
         if (version != 1001) {
             sc::require(12 + 4 * count <= b.size(), "Truncated SPR# offset table");
             for (uint32_t i = 0; i < count; i++) {
@@ -154,6 +156,69 @@ struct Legacy {
         return decode(wallPalette(iff.get("PALT", palette)), index);
     }
 };
+// Some 505 walls store a full literal run per row, including zero-filled
+// triangular margins. Palette index zero is also a valid interior colour.
+// Recognize only the observed canvases and packet layout. Keep the original
+// rows for edits so margins and packet boundaries survive byte-for-byte.
+struct LiteralAngle {
+    Bytes rows;
+    std::vector<size_t> offsets;
+};
+inline void maskLiteralAngle(const Bytes& data,
+                             Range packets,
+                             const Frame& frame,
+                             sc::Image& image,
+                             LiteralAngle* edit = nullptr) {
+    if (packets.begin > packets.end || packets.end > data.size() || frame.index > 1 ||
+        frame.zoom < 1 || frame.zoom > 3 || frame.resource != wallSpriteId(frame.zoom))
+        return;
+    const bool right = frame.index == 1;
+    const int w = image.w, h = image.h;
+    if (w != (16 << (frame.zoom - 1)) || h != (272 >> (3 - frame.zoom)) - (right ? 0 : 1))
+        return;
+    const int start = right ? w / 8 : std::max(3, w / 8);
+    std::vector<size_t> offsets(h);
+    size_t p = packets.begin;
+    for (int y = 0; y < start; ++y) {
+        if (packets.end - p < 2 || data[p] != 9 || data[p + 1] != 1)
+            return;
+        p += 2;
+    }
+    // The left canvas is one row shorter. Its downsampled top and
+    // bottom edges round at different half-tile boundaries.
+    auto inside = [&](int x, int y) {
+        int top, bottom;
+        if (right) {
+            top = w / 8 + (x + 1) / 2;
+            bottom = top + (232 >> (3 - frame.zoom));
+        } else {
+            const int firstTop = std::array<int, 3>{10, 20, 39}[frame.zoom - 1];
+            top = firstTop - (x + (frame.zoom == 2 ? 1 : 0)) / 2;
+            bottom = h - (frame.zoom == 3 ? x / 2 : std::max(0, (x - 1) / 2));
+        }
+        return y >= top && y < bottom;
+    };
+    for (int y = start; y < h; ++y) {
+        if (packets.end - p < size_t(w + 4) || data[p] != 4 || data[p + 1] != w + 4 ||
+            data[p + 2] != 3 || data[p + 3] != w)
+            return;
+        offsets[y] = p + 4 - packets.begin;
+        for (int x = 0; x < w; ++x)
+            if (!inside(x, y) && data[p + 4 + x] != 0)
+                return;
+        p += 4 + w;
+    }
+    if (p != packets.end)
+        return;
+    for (int y = start; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            if (!inside(x, y))
+                image.px[size_t(y) * w + x] = {};
+    if (edit) {
+        edit->rows.assign(data.begin() + packets.begin, data.begin() + packets.end);
+        edit->offsets = std::move(offsets);
+    }
+}
 inline uint32_t price(const std::string& input) {
     size_t a = input.find_first_not_of(" \t\r\n"), b = input.find_last_not_of(" \t\r\n");
     sc::require(a != std::string::npos, "Enter a price from 0 to 2147483647");
@@ -280,7 +345,13 @@ class Document {
             return sc::decodeFrame(iff, f.resource, f.index);
         auto b = iff.get("SPR#", f.resource);
         sc::require(b, "Stored wall image is missing");
-        return Legacy(*b).decode(iff, f.index);
+        Legacy sprite(*b);
+        Range packets{};
+        auto decoded =
+            sprite.decode(wallPalette(iff.get("PALT", sprite.palette)), f.index, &packets);
+        if (kind == Kind::Walls && sprite.version == 505)
+            maskLiteralAngle(*b, packets, f, decoded);
+        return decoded;
     }
     sc::Image image() const {
         return image(preferredFrame());
