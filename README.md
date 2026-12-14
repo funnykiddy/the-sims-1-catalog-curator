@@ -209,7 +209,7 @@ Choose **Edit object → Edit interactions…**. The popup lists the selected ob
 **Not supported.** Adding, deleting or reordering interactions, and changing behavior scripts.
 
 **When editing is unavailable.**
-- Objects with no supported local interaction table show an explanation. For example, `SmallWoodTable1.iff` has no local table to edit.
+- Objects with no supported local interaction table show an explanation.
 - A table also referenced by another primary object, or by a different physical object family in the same IFF, is shown read-only.
 - Missing or unsupported local name data disables name editing but leaves supported flags available.
 - Shared or external game menus are never modified.
