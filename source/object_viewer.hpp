@@ -17,7 +17,7 @@ inline constexpr UINT refreshMessage = WM_APP + 0x474;
 inline constexpr int rotateLeft = 101, rotateRight = 102, farZoom = 103, mediumZoom = 104,
                      nearZoom = 105, centerView = 106, closeView = 107, graphicChoice = 108,
                      exportImage = 109, storeyChoice = 110, grid = 111, walls = 112, person = 113,
-                     resetGuides = 114;
+                     resetGuides = 114, layerMenu = 115;
 /** Main-window-owned selection for its following viewer. UI-thread only.
  * Must outlive its viewer HWND; close that window before destroying the context.
  * Snapshot viewers never retain or modify this context.
@@ -69,6 +69,7 @@ struct State {
     int sourcePrimary = -1;
     std::unique_ptr<sc::Iff> iff;
     std::vector<sc::ObjectPart> parts;
+    sc::Layers layers;
     sc::Bytes bitmap;
     sc::Image image;
     std::vector<sc::GraphicState> states;
@@ -107,7 +108,8 @@ inline void layout(State* s) {
                        GetDlgItem(s->hwnd, grid),
                        GetDlgItem(s->hwnd, walls),
                        GetDlgItem(s->hwnd, person),
-                       GetDlgItem(s->hwnd, resetGuides)};
+                       GetDlgItem(s->hwnd, resetGuides),
+                       GetDlgItem(s->hwnd, layerMenu)};
     for (size_t i = 0; i < std::size(controls); i++)
         if (controls[i]) {
             auto box = rectangles[i];
@@ -136,7 +138,8 @@ inline void render(State* s) {
                          : s->loadFailure;
     else
         try {
-            s->image = sc::renderDirection(*s->iff, s->parts, direction(s->rotation), s->zoom);
+            s->image =
+                sc::renderDirection(*s->iff, s->parts, direction(s->rotation), s->zoom, &s->layers);
             s->width = s->image.w;
             s->height = s->image.h;
             if (guides && s->width <= 3900 && s->height <= 3400) {
@@ -195,8 +198,13 @@ inline void render(State* s) {
             s->width,
             s->height);
     EnableWindow(GetDlgItem(s->hwnd, exportImage), !s->bitmap.empty());
-    if (s->status)
-        SetWindowTextW(s->status, text);
+    EnableWindow(GetDlgItem(s->hwnd, layerMenu), !s->layers.empty());
+    if (s->status) {
+        std::wstring status = text;
+        if (!s->layers.empty())
+            status = L"Layer preview (approximate) | " + status;
+        SetWindowTextW(s->status, status.c_str());
+    }
     InvalidateRect(s->hwnd, nullptr, FALSE);
 }
 inline void saveImage(State* s) {
@@ -229,18 +237,76 @@ inline void saveImage(State* s) {
         }
     }
 }
+inline void chooseLayers(State* s) {
+    if (s->layers.empty())
+        return;
+    HWND hwnd = s->hwnd;
+    auto generation = s->seen;
+    RECT button{};
+    GetWindowRect(GetDlgItem(hwnd, layerMenu), &button);
+    std::vector<std::wstring> names;
+    for (const auto& item : s->layers) {
+        const auto& part = s->parts.at(item.first.first);
+        auto id = item.first.second;
+        auto name = L"Tile (" + std::to_wstring(part.x) + L", " + std::to_wstring(part.y) +
+                    L")   SPR2 " + std::to_wstring(id);
+        for (const auto& chunk : s->iff->resources())
+            if (chunk.type == "SPR2" && chunk.id == id && !chunk.label.empty()) {
+                auto label = wide(chunk.label.c_str());
+                for (auto& ch : label)
+                    if (ch < 32 || ch == L'&')
+                        ch = L' ';
+                name += L"   " + label;
+                break;
+            }
+        names.push_back(name);
+    }
+    HMENU menu = CreatePopupMenu();
+    if (!menu)
+        return;
+    AppendMenuW(menu, MF_STRING, 1, L"Automatic per tile");
+    AppendMenuW(menu, MF_STRING, 2, L"Hide all dynamic layers");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    size_t index = 0;
+    for (const auto& item : s->layers) {
+        AppendMenuW(menu,
+                    MF_STRING | (item.second ? MF_CHECKED : MF_UNCHECKED),
+                    3 + index,
+                    names[index].c_str());
+        ++index;
+    }
+    int choice = TrackPopupMenu(
+        menu, TPM_RETURNCMD | TPM_NONOTIFY, button.left, button.bottom, 0, hwnd, nullptr);
+    DestroyMenu(menu);
+    // A popup runs a nested message loop. Selection or ownership can change.
+    if (!choice || !IsWindow(hwnd) || GetWindowLongPtrW(hwnd, GWLP_USERDATA) != LONG_PTR(s) ||
+        generation != s->seen)
+        return;
+    if (choice == 1)
+        sc::automaticLayers(s->layers);
+    else if (choice == 2)
+        for (auto& item : s->layers)
+            item.second = false;
+    else if (choice >= 3 && size_t(choice - 3) < s->layers.size()) {
+        auto& enabled = std::next(s->layers.begin(), choice - 3)->second;
+        enabled = !enabled;
+    }
+    render(s);
+}
 inline void loadState(State* s) {
     s->parts.clear();
+    s->layers.clear();
     s->loadFailure.clear();
     if (s->iff)
         try {
-            s->parts = s->graphicsOnly
-                           ? scgraphics::parts(*s->iff, s->graphicState)
-                           : sc::objectParts(*s->iff, s->primary, s->graphicState, s->level);
+            s->parts =
+                s->graphicsOnly
+                    ? scgraphics::parts(*s->iff, s->graphicState)
+                    : sc::objectParts(*s->iff, s->primary, s->graphicState, s->level, &s->layers);
             if (s->first) {
                 for (int i = 0; i < 4; i++)
                     try {
-                        sc::renderDirection(*s->iff, s->parts, direction(i), 3);
+                        sc::renderDirection(*s->iff, s->parts, direction(i), 3, &s->layers);
                         s->rotation = i;
                         break;
                     } catch (const std::exception&) {
@@ -279,6 +345,7 @@ inline void reload(State* s) {
     const auto& label = s->followsSelection ? s->selection->label : s->sourceLabel;
     s->iff.reset();
     s->parts.clear();
+    s->layers.clear();
     s->bitmap.clear();
     s->loadFailure.clear();
     s->states.clear();
@@ -425,6 +492,7 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                   Button{mediumZoom, 300, 80, L"Medium", true},
                                   Button{nearZoom, 388, 60, L"Near", true},
                                   Button{centerView, 460, 82, L"Center", false},
+                                  Button{layerMenu, 230, 80, L"Layers…", false},
                                   Button{closeView, 560, 78, L"Close", false}}) {
                 DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP |
                               (b.radio ? BS_AUTORADIOBUTTON : BS_PUSHBUTTON);
@@ -579,7 +647,9 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     s->zoom = 3;
                 }
                 render(s);
-            } else if (id == exportImage)
+            } else if (id == layerMenu)
+                chooseLayers(s);
+            else if (id == exportImage)
                 saveImage(s);
             else if (id == closeView)
                 DestroyWindow(hwnd);
@@ -673,6 +743,7 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_CREATE)
             return -1;
         s->parts.clear();
+        s->layers.clear();
         s->bitmap.clear();
         s->image = sc::Image();
         EnableWindow(GetDlgItem(hwnd, exportImage), FALSE);

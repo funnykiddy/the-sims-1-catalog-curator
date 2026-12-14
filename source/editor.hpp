@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #pragma once
 #include "win_ui.hpp"
+#include "previews.hpp"
 #include "object_viewer.hpp"
 #include "interaction_editor.hpp"
 #include "category_ui.hpp"
@@ -218,9 +219,9 @@ inline void create(State* s) {
             EnableWindow(c, FALSE);
     }
     try {
-        s->image.bmp = sc::nativeBitmap(sc::render(s->doc->original, s->primary));
+        s->image.bmp = sc::nativeBitmap(scpreview::image(*s->doc, s->primary));
     } catch (const std::exception&) {
-        s->image.message = L"No static preview available. Catalog editing is still available.";
+        s->image.message = L"No preview available. Catalog editing is still available.";
     }
     layout(s);
     s->initial = false;

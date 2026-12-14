@@ -19,6 +19,7 @@ def main():
     p.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
     p.add_argument("--zig", help="Use the pinned Zig C++ driver for native portable tests")
     p.add_argument("--fixtures", type=Path)
+    p.add_argument("--magic-bed", type=Path, help="Optional BedMagic.iff fixture (read only)")
     p.add_argument("--bed", type=Path, help="Optional hsbedtimebed.iff fixture")
     p.add_argument(
         "--legacy",
@@ -117,6 +118,10 @@ def main():
                 args = [str(exe)]
                 if name in ("verify_catalog", "verify_views") and a.fixtures:
                     args += [str(a.fixtures.resolve()), str(work / (name + "-outputs"))]
+                if name == "verify_dynamic" and a.magic_bed:
+                    subprocess.run(
+                        [str(exe), "--magic-bed", str(a.magic_bed.resolve())], check=True, env=env
+                    )
                 if name == "verify_dynamic" and a.bed:
                     args += [str(a.bed.resolve()), str(work / "bed-outputs")]
                 if name == "verify_legacy" and a.legacy:

@@ -1,3 +1,11 @@
+# Prerelease6 development checks
+
+Run `python source/run_tests.py` for the synthetic regressions. Add `--magic-bed /path/to/BedMagic.iff` to check the original canopy bed read-only. That optional test covers the two embedded catalog images, four states, four directions, three zooms, hiding the pillows and protection against writing an estimated preview to the IFF.
+
+A local comparison of one supplied Objects.far found 256 supported primary definitions. Prerelease5 returned 204 default previews. The development renderer returned 231, including catalog fallbacks. Direct sprite rendering of the default state succeeded on 223 definitions, up from 193. The remaining 25 preview failures lacked a required local drawing group. Counts measure successful image generation, without verifying appearance against the game.
+
+The self-contained Windows viewer test uses synthetic graphics. It checks control availability, rotation, state changes and selection changes. Game files are excluded from the repository.
+
 # Validation for v1.0.0-prerelease5
 
 The portable geometry tests include the new navigation and viewer controls. The view tests cover all rotations and zooms, tile bounds and preservation of the input image. The self-contained Windows inventory test also exercises multi-entry extraction, name collisions, malformed entries, cancellation, path confinement, indexed search, multi-object selection and archive history.

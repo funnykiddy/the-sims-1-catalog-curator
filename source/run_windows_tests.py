@@ -13,6 +13,7 @@ import tempfile
 from toolchain import zig_path, windows_command
 
 SELF_CONTAINED = {
+    "verify_dynamic_windows",
     "verify_maintenance_windows",
     "verify_folder_readonly_windows",
     "verify_readonly_windows",

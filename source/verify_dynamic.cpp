@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-#include "catalog.hpp"
+#include "previews.hpp"
+#include "dynamic_test_data.hpp"
 #include <cassert>
 #include <filesystem>
 #include <functional>
@@ -14,73 +15,72 @@ static void fails(const std::function<void()>& f) {
     }
     assert(rejected);
 }
-static Bytes sprite(bool empty) {
-    Bytes out;
-    scwrite::le(out, 1000);
-    scwrite::le(out, 1);
-    scwrite::le(out, 7);
-    scwrite::le(out, 16);
-    scwrite::le(out, 1, 2);
-    scwrite::le(out, 1, 2);
-    scwrite::le(out, 1);
-    scwrite::le(out, 7, 2);
-    scwrite::le(out, 0, 2);
-    scwrite::le(out, 0, 2);
-    scwrite::le(out, 0, 2);
-    if (empty)
-        scwrite::le(out, 2, 2);
-    else {
-        scwrite::le(out, 6, 2);
-        scwrite::le(out, 0xc001, 2);
-        out.push_back(1);
-        out.push_back(0);
-    }
-    scwrite::le(out, 0xa000, 2);
-    return out;
-}
-static Bytes group(bool dynamic = true) {
-    Bytes b;
-    scwrite::le(b, 20004, 2);
-    scwrite::le(b, 12);
-    for (int z = 1; z <= 3; z++)
-        for (int dir : {1, 4, 16, 64}) {
-            scwrite::le(b, dir);
-            scwrite::le(b, z);
-            scwrite::le(b, dynamic ? 2 : 1);
-            for (int i = 0; i < (dynamic ? 2 : 1); i++) {
-                scwrite::le(b, i ? 6000 : 1000);
-                scwrite::le(b, 0);
-                for (int n = 0; n < 6; n++)
-                    scwrite::le(b, 0);
-            }
+using namespace dynamic_test;
+static void previewChecks(const Bytes& visible) {
+    sc::Iff iff(visible);
+    sc::Layers layers;
+    auto parts = sc::objectParts(iff, 1, 0, -1, &layers);
+    assert(layers.size() == 1 && layers.at({0, 6000}));
+    bool embedded = true, estimated = false;
+    scpreview::image(sccatalog::Document(visible), 1, &embedded, &estimated);
+    assert(!embedded && estimated);
+    auto resources = scwrite::parse(visible);
+    auto extra = scwrite::newResource("SPR2", 6001, 16, "Another layer");
+    extra.data = sprite(false);
+    resources.push_back(extra);
+    for (auto& r : resources) {
+        if (r.type() == "OBJD") {
+            sccatalog::put(r.data, 130, 2);
+            sccatalog::put(r.data, sccatalog::Strings, 2000);
         }
-    return b;
-}
-static Bytes sample() {
-    Bytes h(64, 0);
-    memcpy(h.data(), "IFF FILE 2.5:TYPE FOLLOWED BY SIZE", 32);
-    auto obj = scwrite::newResource("OBJD", 1, 16, "Test");
-    obj.data.resize(216);
-    obj.data[0] = 138;
-    sccatalog::put(obj.data, 6, 100);
-    sccatalog::put(obj.data, 8, 2);
-    sccatalog::put(obj.data, 128, 6000);
-    sccatalog::put(obj.data, 130, 1);
-    auto pal = scwrite::newResource("PALT", 7, 16, "");
-    scwrite::le(pal.data, 1);
-    scwrite::le(pal.data, 2);
-    scwrite::le(pal.data, 0);
-    scwrite::le(pal.data, 0);
-    pal.data.insert(pal.data.end(), {0, 0, 0, 255, 0, 0});
-    auto base = scwrite::newResource("SPR2", 1000, 16, "");
-    base.data = sprite(false);
-    auto empty = scwrite::newResource("SPR2", 6000, 16, "");
-    empty.data = sprite(true);
-    auto a = scwrite::newResource("DGRP", 100, 16, "made"),
-         b = scwrite::newResource("DGRP", 101, 16, "alternative");
-    a.data = group();
-    b.data = group();
-    return scwrite::rebuild(h, {obj, pal, base, empty, a, b});
+        if (r.type() == "DGRP" && r.id() == 100)
+            r.data = group(2);
+        if (r.type() == "SPR2" && r.id() == 1000)
+            r.data = sprite(true);
+    }
+    // The base is empty. With competing layers the user needs to pick one.
+    sc::Iff competing(scwrite::rebuild(visible, resources));
+    parts = sc::objectParts(competing, 1, 0, -1, &layers);
+    assert(layers.size() == 2 && !layers.at({0, 6000}) && !layers.at({0, 6001}));
+    fails([&] { sc::firstView(competing, parts, &layers); });
+    layers.at({0, 6001}) = true;
+    for (int d : {1, 4, 16, 64})
+        for (int z : {1, 2, 3})
+            assert(sc::renderDirection(competing, parts, d, z, &layers).px.front().r == 255);
+    sc::automaticLayers(layers);
+    assert(!layers.at({0, 6001}));
+    sc::objectParts(competing, 1, 1, -1, &layers);
+    assert(layers.size() == 1 && layers.at({0, 6000}));
+    sc::Layers shared{{{0, 12}, false}, {{1, 12}, false}, {{1, 13}, false}};
+    sc::automaticLayers(shared);
+    assert(shared.at({0, 12}) && !shared.at({1, 12}) && !shared.at({1, 13}));
+
+    auto other = scwrite::newResource("BMP_", 2001, 16, "Catalog");
+    auto match = scwrite::newResource("BMP_", 2000, 16, "Catalog");
+    other.data = sc::bitmap(sc::Image(1, 1), 32, false);
+    match.data = sc::bitmap(sc::Image(1, 1), 37, false);
+    resources.push_back(other);
+    resources.push_back(match);
+    auto file = scwrite::rebuild(visible, resources);
+    sccatalog::Document doc(file);
+    assert(scpreview::image(doc, 1, &embedded, &estimated).w == 37);
+    assert(embedded && !estimated && doc.original == file);
+    fails([&] { doc.thumbnail(); });
+    auto second = scwrite::newResource("OBJD", 2, 16, "Second");
+    second.data = doc.definition(1);
+    sccatalog::put(second.data, sccatalog::Strings, 2001);
+    resources.push_back(second);
+    sccatalog::Document multi(scwrite::rebuild(visible, resources));
+    assert(scpreview::image(multi, 2).w == 32);
+    assert(scpreview::image(multi, 1).w == 37);
+    sccatalog::put(resources.back().data, sccatalog::Strings, 2002);
+    sccatalog::Document missing(scwrite::rebuild(visible, resources));
+    assert(!scpreview::catalogImage(missing, 2));
+    resources.pop_back();
+    resources.back().data.clear();
+    sccatalog::Document broken(scwrite::rebuild(visible, resources));
+    assert(!scpreview::catalogImage(broken, 1));
+    puts("PASS: per-tile layer choices, manual visibility and matching catalog images");
 }
 static void synthetic() {
     auto original = sample();
@@ -103,6 +103,7 @@ static void synthetic() {
     auto visible = scwrite::rebuild(original, resources);
     fails([&] { sc::objectParts(sc::Iff(visible)); });
     fails([&] { scwrite::embedThumbnail(visible); });
+    previewChecks(visible);
     // A dynamic declaration without references must not block static geometry.
     for (auto& r : resources)
         if (r.type() == "DGRP" && r.id() == 100)
@@ -126,6 +127,34 @@ static void synthetic() {
             r.data.resize(32);
     fails([&] { sc::objectParts(sc::Iff(scwrite::rebuild(original, resources))); });
 
+    sc::Layers layers;
+    fails([&] {
+        sc::objectParts(sc::Iff(scwrite::rebuild(original, resources)), 1, 0, -1, &layers);
+    });
+    // 0x0 placeholders occur alongside real pillows. The optional preview
+    // path must never turn arbitrary damaged frames into invisible layers.
+    auto marker = sprite(true);
+    marker.resize(16);
+    for (auto n : {0, 0, 7, 0, 0xa3a3, 0, 0, 0, 0xa000})
+        scwrite::le(marker, n, 2);
+    auto placeholders = scwrite::parse(original);
+    for (auto& r : placeholders)
+        if (r.type() == "SPR2" && r.id() == 6000)
+            r.data = marker;
+    auto withMarker = scwrite::rebuild(original, placeholders);
+    sc::Iff markerIff(withMarker);
+    auto marked = sc::objectParts(markerIff, 1, 0, -1, &layers);
+    assert(layers.empty() && sc::firstView(markerIff, marked, &layers).w == 1);
+    fails([&] { scwrite::embedThumbnail(withMarker); });
+    for (size_t bad : {16u, 18u, 32u, 33u}) {
+        auto damaged = placeholders;
+        for (auto& r : damaged)
+            if (r.type() == "SPR2" && r.id() == 6000)
+                r.data[bad] ^= 1;
+        fails([&] {
+            sc::objectParts(sc::Iff(scwrite::rebuild(original, damaged)), 1, 0, -1, &layers);
+        });
+    }
     auto indexed = scwrite::newResource("SPR2", 2000, 16, "Two frames");
     scwrite::le(indexed.data, 1001);
     scwrite::le(indexed.data, 7);
@@ -149,11 +178,59 @@ static void synthetic() {
     fails([&] { sc::decodeFrame(shortFrame, 2000, 0); });
 
     puts("PASS: transparent or unused dynamic layers are accepted across all rotations/zooms; "
-         "visible dynamic layers and malformed sprites remain rejected");
+         "thumbnail writes still reject visible dynamic layers and malformed sprites");
     puts("PASS: stored states are enumerated from complete tile graphics; out-of-range states "
          "cannot be selected");
 }
+static void magicBed(const char* path) {
+    FILE* f = fopen(path, "rb");
+    auto bytes = sc::readFile(f);
+    fclose(f);
+    sccatalog::Document doc(bytes);
+    assert(doc.objects.size() == 1);
+    auto id = doc.objects.front().id;
+    assert(doc.value(id, sccatalog::Strings) == 2000);
+    sc::Iff iff(bytes);
+    bool embedded = false;
+    auto preview = scpreview::image(doc, id, &embedded);
+    assert(embedded);
+    auto match = iff.get("BMP_", 2000), other = iff.get("BMP_", 2001);
+    assert(match && other);
+    assert(sc::nativeBitmap(preview) == sc::nativeBitmap(scpreview::decode(*match)));
+    assert(sc::nativeBitmap(preview) != sc::nativeBitmap(scpreview::decode(*other)));
+    auto states = sc::storedStates(iff, id);
+    assert(states.size() == 4);
+    for (const auto& state : states) {
+        sc::Layers layers;
+        auto parts = sc::objectParts(iff, id, state.index, -1, &layers);
+        assert(parts.size() == 6 && layers.size() == 2);
+        for (const auto& layer : layers)
+            assert(layer.second);
+        auto hidden = layers;
+        for (auto& layer : hidden)
+            layer.second = false;
+        bool changed = false;
+        for (int d : {1, 4, 16, 64})
+            for (int z : {1, 2, 3}) {
+                auto full = sc::renderDirection(iff, parts, d, z, &layers);
+                auto base = sc::renderDirection(iff, parts, d, z, &hidden);
+                assert(full.w > 0 && full.h > 0);
+                changed |= sc::nativeBitmap(full) != sc::nativeBitmap(base);
+            }
+        assert(changed);
+    }
+    fails([&] { doc.thumbnail(); });
+    f = fopen(path, "rb");
+    assert(sc::readFile(f) == bytes);
+    fclose(f);
+    puts("PASS: canopy bed catalog match, 48 views, independent layer visibility and protected "
+         "source");
+}
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--magic-bed") {
+        magicBed(argv[2]);
+        return 0;
+    }
     synthetic();
     if (argc < 2) {
         puts("NOTE: bed-specific checks skipped; pass hsbedtimebed.iff to include them.");

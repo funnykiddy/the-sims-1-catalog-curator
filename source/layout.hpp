@@ -177,6 +177,7 @@ enum Viewer {
     ViewerWalls,
     ViewerAdult,
     ViewerReset,
+    ViewerLayers,
     ViewerCount
 };
 inline std::array<Rect, ViewerCount> viewer(int w, int h, bool storeys = false) {
@@ -194,13 +195,14 @@ inline std::array<Rect, ViewerCount> viewer(int w, int h, bool storeys = false) 
     r[ViewerExport] = {w - 134, 44, 122, 28};
     r[ViewerStatus] = {12, h - 26, w - 24, 22};
     r[ViewerCanvas] = {0, 112, w, h - 146};
+    r[ViewerLayers] = {230, 80, 80, 26};
     r[ViewerGrid] = {318, 80, 68, 26};
     r[ViewerWalls] = {388, 80, 72, 26};
     r[ViewerAdult] = {462, 80, 96, 26};
     r[ViewerReset] = {w - 90, 80, 78, 26};
     if (storeys) {
         r[ViewerLevelLabel] = {12, 84, 82, 20};
-        r[ViewerLevel] = {100, 80, 210, 28};
+        r[ViewerLevel] = {100, 80, 122, 28};
     }
     return r;
 }

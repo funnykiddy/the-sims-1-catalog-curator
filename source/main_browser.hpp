@@ -264,21 +264,23 @@ inline void showObject(State* s) {
     SetWindowTextW(s->badge, badge.c_str());
     InvalidateRect(s->badge, nullptr, TRUE);
     try {
-        bool embedded = false;
-        s->image.bmp = sc::nativeBitmap(scpreview::image(*s->doc, s->primary, &embedded));
+        bool embedded = false, estimated = false;
+        s->image.bmp =
+            sc::nativeBitmap(scpreview::image(*s->doc, s->primary, &embedded, &estimated));
         s->image.message.clear();
         status(s,
-               embedded ? L"Showing an embedded catalog image. A rotatable view may be unavailable."
-                        : L"Preview generated from the object's stored sprites. Save thumbnail "
-                          L"writes it into the IFF.");
+               estimated ? L"Approximate preview. Use View object to adjust dynamic layers."
+               : embedded
+                   ? L"Showing an embedded catalog image. Use View object to inspect sprites."
+                   : L"Preview generated from the object’s stored sprites. "
+                     L"Saving requires a verified static preview.");
     } catch (const std::exception& e) {
         s->image.bmp.clear();
         s->image.message = L"Preview unavailable";
         status(s, L"Catalog editing is available. Preview: " + wide(e.what()));
     }
     if (s->archive)
-        status(s,
-               L"FAR archive is read-only. Extract an IFF to categorize it or save its thumbnail.");
+        status(s, L"FAR archive is read-only. Use View object for sprites. Extract to edit.");
     scviewer::select(s->viewerSelection, s->selectedBytes, name, s->primary);
     InvalidateRect(s->preview, nullptr, TRUE);
     actions(s);

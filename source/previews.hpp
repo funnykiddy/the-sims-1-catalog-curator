@@ -47,24 +47,62 @@ inline sc::Image decode(const sc::Bytes& bmp) {
         }
     return image;
 }
-inline sc::Image image(const sccatalog::Document& doc, uint16_t primary, bool* embedded = nullptr) {
+// Prefer the selected definition's catalog ID over file order. A lone image
+// is a compatibility fallback only for a single primary object.
+inline std::optional<sc::Image> catalogImage(const sccatalog::Document& doc, uint16_t primary) {
+    auto id = doc.value(primary, sccatalog::Strings);
+    const scwrite::Resource* candidate = nullptr;
+    size_t count = 0, matches = 0;
+    for (const auto& resource : doc.resources)
+        if (scwrite::catalog(resource)) {
+            ++count;
+            if (id && resource.id() == id) {
+                ++matches;
+                candidate = &resource;
+            } else if (!candidate)
+                candidate = &resource;
+        }
+    if (matches != 1 && !(doc.objects.size() == 1 && count == 1))
+        return std::nullopt;
+    try {
+        return decode(candidate->data);
+    } catch (const std::runtime_error&) {
+        return std::nullopt;
+    }
+}
+inline sc::Image image(const sccatalog::Document& doc,
+                       uint16_t primary,
+                       bool* embedded = nullptr,
+                       bool* estimated = nullptr) {
     if (embedded)
         *embedded = false;
+    if (estimated)
+        *estimated = false;
+    bool triedCatalog = false;
     try {
-        return sc::render(doc.original, primary);
-    } catch (const std::exception& e) {
-        std::string reason = e.what();
-        if (doc.objects.size() == 1)
-            for (const auto& resource : doc.resources)
-                if (scwrite::catalog(resource))
-                    try {
-                        auto result = decode(resource.data);
-                        if (embedded)
-                            *embedded = true;
-                        return result;
-                    } catch (const std::exception&) {
-                    }
-        throw std::runtime_error(reason);
+        sc::Iff iff(doc.original);
+        sc::Layers layers;
+        auto parts = sc::objectParts(iff, primary, 0, -1, &layers);
+        if (!layers.empty()) {
+            triedCatalog = true;
+            if (auto bmp = catalogImage(doc, primary)) {
+                if (embedded)
+                    *embedded = true;
+                return std::move(*bmp);
+            }
+        }
+        auto result = sc::firstView(iff, parts, &layers);
+        if (estimated)
+            *estimated = !layers.empty();
+        return result;
+    } catch (const std::exception&) {
+        if (!triedCatalog)
+            if (auto bmp = catalogImage(doc, primary)) {
+                if (embedded)
+                    *embedded = true;
+                return std::move(*bmp);
+            }
+        throw;
     }
 }
 } // namespace scpreview

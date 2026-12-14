@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -195,7 +196,8 @@ inline Image decodeFrame(const Iff& iff,
                          uint32_t frame,
                          size_t pixelBudget = imagePixelBudget,
                          bool omitTransparent = false,
-                         SpriteColorMap* colorMap = nullptr) {
+                         SpriteColorMap* colorMap = nullptr,
+                         bool allowEmptyMarker = false) {
     auto sp = iff.get("SPR2", id);
     require(sp, "SPR2 resource missing (SPR# and external resources are not supported yet)");
     Reader r(*sp);
@@ -222,12 +224,17 @@ inline Image decodeFrame(const Iff& iff,
         throw std::runtime_error("Unsupported SPR2 version");
     Reader header(*sp, r.p, frameEnd);
     int w = header.u16(), h = header.u16();
-    size_t pixels = imagePixels(w, h);
     uint32_t flags = header.u32();
     uint16_t framePal = header.u16();
     uint16_t transparent = header.u16();
-    header.i16();
-    header.i16();
+    int yOffset = header.i16(), xOffset = header.i16();
+    // Original FARs contain empty SPR2 v1000 placeholders. Only recognize
+    // the complete 0x0 record with an immediate end packet during preview.
+    if (allowEmptyMarker && !colorMap && version == 1000 && !w && !h && flags == 7 &&
+        framePal == 0xa3a3 && !xOffset && !yOffset && frameEnd - header.p == 2 &&
+        header.u16() == 0xa000)
+        return {};
+    size_t pixels = imagePixels(w, h);
     if (version == 1001 && framePal != 0 && framePal != 0xa3a3)
         palette = framePal;
     require((flags & 1) != 0, "Sprite has no colour channel");
@@ -442,35 +449,72 @@ definitionParts(const Iff& iff, int selectedId = -1, int graphicState = 0, int l
     }
     return parts;
 }
-inline std::vector<ObjectPart>
-objectParts(const Iff& iff, int selectedId = -1, int graphicState = 0, int level = -1) {
+// Visibility belongs to a tile, even when several tiles reuse a sprite.
+// Only read-only callers opt into estimates. Thumbnail writes stay strict.
+using LayerKey = std::pair<size_t, uint32_t>;
+using Layers = std::map<LayerKey, bool>;
+inline void automaticLayers(Layers& layers) {
+    // A complete stored state can narrow the choice to a single layer per
+    // tile. Leave competing layers off until the user chooses explicitly.
+    for (auto it = layers.begin(); it != layers.end();) {
+        auto first = it++;
+        const auto tile = first->first.first;
+        while (it != layers.end() && it->first.first == tile)
+            ++it;
+        bool single = std::next(first) == it;
+        for (auto entry = first; entry != it; ++entry)
+            entry->second = single;
+    }
+}
+inline std::vector<ObjectPart> objectParts(const Iff& iff,
+                                           int selectedId = -1,
+                                           int graphicState = 0,
+                                           int level = -1,
+                                           Layers* preview = nullptr) {
     auto parts = definitionParts(iff, selectedId, graphicState, level);
-    std::set<std::pair<uint32_t, uint32_t>> checked;
+    std::map<std::pair<uint32_t, uint32_t>, bool> checked;
+    Layers layers;
     size_t pixels = 0;
-    for (const auto& part : parts)
-        if (part.dynamicCount) {
-            auto group = iff.get("DGRP", part.graphic);
-            require(group, "Object DGRP is missing or external");
-            auto views = readGroup(*group);
-            for (const auto& view : views)
-                for (const auto& sprite : view.second) {
-                    uint32_t end = uint32_t(part.dynamicBase) + part.dynamicCount;
-                    if (sprite.id < part.dynamicBase || sprite.id >= end ||
-                        !checked.insert({sprite.id, sprite.index}).second)
-                        continue;
-                    // A declared dynamic range is not itself a reason to reject an
-                    // object. Cloned objects often retain transparent placeholder
-                    // layers. Their visibility has no effect, so no flags need guessing.
-                    auto image =
-                        decodeFrame(iff, sprite.id, sprite.index, imagePixelBudget - pixels);
+    for (size_t tile = 0; tile < parts.size(); ++tile) {
+        const auto& part = parts[tile];
+        if (!part.dynamicCount)
+            continue;
+        auto group = iff.get("DGRP", part.graphic);
+        require(group, "Object DGRP is missing or external");
+        for (const auto& view : readGroup(*group))
+            for (const auto& sprite : view.second) {
+                uint32_t end = uint32_t(part.dynamicBase) + part.dynamicCount;
+                if (sprite.id < part.dynamicBase || sprite.id >= end)
+                    continue;
+                auto entry = checked.emplace(std::make_pair(sprite.id, sprite.index), false);
+                if (entry.second) {
+                    require(checked.size() <= 65536, "Too many dynamic frames");
+                    auto image = decodeFrame(iff,
+                                             sprite.id,
+                                             sprite.index,
+                                             imagePixelBudget - pixels,
+                                             false,
+                                             nullptr,
+                                             preview != nullptr);
                     pixels += image.px.size();
-                    for (const auto& pixel : image.px)
-                        if (pixel.a)
-                            throw std::runtime_error(
-                                "This stored state contains visible dynamic sprite layers. Its "
-                                "initialization scripts are needed to choose their visibility.");
+                    entry.first->second =
+                        std::any_of(image.px.begin(), image.px.end(), [](const Pixel& pixel) {
+                            return pixel.a != 0;
+                        });
                 }
-        }
+                if (entry.first->second) {
+                    require(preview,
+                            "This state uses dynamic layers. View object can preview them, "
+                            "but saving a thumbnail requires verified visibility.");
+                    layers[{tile, sprite.id}] = false;
+                    require(layers.size() <= 256, "Too many dynamic layers to preview");
+                }
+            }
+    }
+    if (preview) {
+        automaticLayers(layers);
+        *preview = std::move(layers);
+    }
     return parts;
 }
 struct GraphicState {
@@ -512,8 +556,11 @@ struct Placed {
     float tileDepth;
     bool flip;
 };
-inline Image
-renderDirection(const Iff& iff, const std::vector<ObjectPart>& parts, int direction, int zoom = 3) {
+inline Image renderDirection(const Iff& iff,
+                             const std::vector<ObjectPart>& parts,
+                             int direction,
+                             int zoom = 3,
+                             const Layers* layers = nullptr) {
     require(zoom >= 1 && zoom <= 3, "Zoom must be Far (1), Medium (2) or Near (3)");
     require(direction == 1 || direction == 4 || direction == 16 || direction == 64,
             "Invalid rotation");
@@ -521,7 +568,8 @@ renderDirection(const Iff& iff, const std::vector<ObjectPart>& parts, int direct
     std::vector<Placed> placed;
     int minX = 100000, minY = 100000, maxX = -100000, maxY = -100000;
     size_t pixelBudget = 0;
-    for (const auto& part : parts) {
+    for (size_t tile = 0; tile < parts.size(); ++tile) {
+        const auto& part = parts[tile];
         auto b = iff.get("DGRP", part.graphic);
         require(b, "Object DGRP is missing or external");
         auto g = readGroup(*b);
@@ -541,7 +589,18 @@ renderDirection(const Iff& iff, const std::vector<ObjectPart>& parts, int direct
             ty = -part.x;
         }
         for (auto s : it->second) {
-            Image im = decodeFrame(iff, s.id, s.index, imagePixelBudget - pixelBudget, true);
+            if (layers) {
+                auto choice = layers->find({tile, s.id});
+                if (choice != layers->end() && !choice->second)
+                    continue;
+            }
+            Image im = decodeFrame(iff,
+                                   s.id,
+                                   s.index,
+                                   imagePixelBudget - pixelBudget,
+                                   true,
+                                   nullptr,
+                                   layers != nullptr);
             if (im.px.empty())
                 continue;
             pixelBudget += im.px.size();
@@ -616,18 +675,22 @@ renderDirection(const Iff& iff, const std::vector<ObjectPart>& parts, int direct
             out.px[y * out.w + x] = canvas.px[(y + y0) * canvas.w + x + x0];
     return out;
 }
-inline Image render(const Bytes& file, int selectedId = -1, int graphicState = 0) {
-    Iff iff(file);
-    auto parts = objectParts(iff, selectedId, graphicState);
+inline Image
+firstView(const Iff& iff, const std::vector<ObjectPart>& parts, const Layers* layers = nullptr) {
     std::string errors;
     // Wall objects often have two empty back views. Select the first visible front view.
     for (int d : {4, 16, 1, 64})
         try {
-            return renderDirection(iff, parts, d);
+            return renderDirection(iff, parts, d, 3, layers);
         } catch (const std::exception& e) {
             errors = e.what();
         }
     throw std::runtime_error(errors);
+}
+inline Image render(const Bytes& file, int selectedId = -1, int graphicState = 0) {
+    Iff iff(file);
+    auto parts = objectParts(iff, selectedId, graphicState);
+    return firstView(iff, parts);
 }
 inline Bytes nativeBitmap(const Image& im) {
     require(im.w > 0 && im.h > 0 && im.px.size() == size_t(im.w) * im.h,

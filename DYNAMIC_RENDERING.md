@@ -1,6 +1,14 @@
-# Dynamic objects: what is needed next
+# Dynamic object previews
 
-Version 1.2 supports stored graphic states and accepts verified transparent or unused dynamic layers. It still does not execute object initialization scripts. States containing visible dynamic layers remain unsupported for automatic previews and thumbnail generation until their visibility can be resolved.
+## Prerelease6 development
+
+The renderer checks the selected state across every stored view and tile. It decodes each referenced dynamic frame once per inspection, ignoring transparent frames. A tile with exactly one visible sprite resource starts with that layer enabled. If several are possible on the same tile, they start hidden. The Layers menu lets users choose by tile and SPR2 resource. These are estimates. Curator does not execute game scripts or require a game installation.
+
+The canopy bed has two separate head tiles. Each references one visible pillow resource in each of its four states. The embedded catalog image matches the primary definition’s catalog ID even though another catalog bitmap appears first in the file. The browser and editor use this matching image for the thumbnail. The viewer draws sprites independently.
+
+Some original SPR2 version 1000 resources contain a zero-by-zero placeholder with flags 7, palette marker 0xa3a3, zero offsets and only an end packet. Read-only object previews accept this exact record. Truncated records, unexpected packets and one-sided zero dimensions still fail validation.
+
+Preview choices never feed the IFF writer. Saving a catalog thumbnail still uses the stricter static path, including its checks for dynamic layers and malformed frames. A separately exported image may include manual choices.
 
 ## Game-style rendering
 
@@ -19,13 +27,13 @@ This is useful implementation evidence. It is not a claim that the current close
 
 Following the same approach is possible, but requires more than accepting a nonzero dynamic-sprite count. It needs a bounded object-state evaluator: resolve the initialization entry point, interpret the relevant BHAV instructions and subroutine calls, read constants and shared resources, and obtain the resulting graphic state and dynamic-layer flags for each tile. Some objects also need their global or semi-global game resources.
 
-Simply drawing every visible dynamic sprite can combine mutually exclusive states, while hiding them all can omit parts. Version 1.2 continues to refuse those cases. An existing embedded catalog image may still be displayed by the main grid.
+Simply drawing every visible dynamic sprite can combine mutually exclusive states, while hiding them all can omit parts. The thumbnail writer refuses those cases. An existing embedded catalog image may still be displayed by the main grid.
 
 ## Finding in the supplied bed
 
 `hsbedtimebed.iff` contains one primary definition and three drawable tile definitions. Its top tile declares dynamic sprites 6000–6002, but all twelve frames of each resource are 1 × 1 and fully transparent. No assignment of visibility flags can change their pixels. The old blanket rejection of a nonzero dynamic count was too strict.
 
-The new validator follows references in the selected DGRP set across all directions and zooms and fully decodes the relevant dynamic frames. If every referenced dynamic frame is empty, or the range is unused in that set, ordinary stored-sprite rendering can proceed without guessing flags. Visible, missing or malformed dynamic frames are still rejected. This is a generic content check, not a filename/GUID exception for this bed.
+The new validator follows references in the selected DGRP set across all directions and zooms and fully decodes the relevant dynamic frames. If every referenced dynamic frame is empty, or the range is unused in that set, ordinary stored-sprite rendering can proceed without guessing flags. The thumbnail writer still rejects visible, missing or malformed dynamic frames. This is a generic content check, not a filename/GUID exception for this bed.
 
 The viewer also exposes common stored graphic indices across the object's tiles. For this bed, the labels identify made, sleeping, unmade and ready sets. Ready/unmade use the same visible sprite data. This is a read-only graphics browser rather than simulated game state. Default catalog saving continues to use state 0.
 

@@ -170,7 +170,7 @@ Tips: The main viewer follows the main selection. Editor viewers keep their own 
 
 Changing state affects the viewer and image export only. Main-screen Save thumbnail always uses default state 0.
 
-Tips: State labels come from stored resource data. The application does not run initialization scripts or decide which state the game would choose. States with visible dynamic layers or missing external graphics may remain unavailable.)"},
+Tips: State labels come from stored resource data. The application does not run initialization scripts or decide which state the game would choose. Use Layers to show or hide individual dynamic sprites. A tile with one visible choice starts with it on. Multiple choices start off. Changes last through rotation and zoom and reset when you switch state, storey or object. Exports include your choices. Save thumbnail refuses estimated layer visibility.)"},
     {"export",
      "Export an object image",
      R"(1. Open View object and choose an angle, zoom and stored state.
@@ -230,7 +230,7 @@ Tips: Folder scanning finds standalone IFFs. FAR entries with mismatched lengths
 It is evidence of a check, not proof of the object's minimum expansion requirement. If no recognized check is found, the requirement is shown as undetermined. The application does not execute scripts or guarantee compatibility from the banner.)"},
     {"trouble",
      "Preview and save problems",
-     R"(No visible preview: try another angle or stored state. Empty rear views are normal for some wall objects. Visible dynamic layers, missing external sprites or unsupported formats can still prevent rendering.
+     R"(No visible preview: try another angle or stored state. Empty rear views are normal for some wall objects. Try Layers if several sprites are available. Missing external sprites or unsupported formats can still prevent rendering.
 
 Duplicate active resource ID: the file has an ambiguous resource mapping. This application preserves distinct opaque XXXX entries, but refuses conflicting active resources instead of guessing which one to change.
 

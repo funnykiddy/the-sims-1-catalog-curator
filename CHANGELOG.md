@@ -1,6 +1,12 @@
 # Release history
 
-## v1.0.0-prerelease5 — development build
+## v1.0.0-prerelease6 — in development
+
+- Preview dynamic sprites in the object viewer and adjust individual layers for each tile. Image exports reflect your choices. Thumbnail writes still require verified static graphics.
+- Match embedded catalog images to the selected object, including inside FAR archives. Use the same preview fallback in the editor.
+- Recognize fully formed empty SPR2 placeholders during preview.
+
+## v1.0.0-prerelease5
 
 - Open and edit SPR# version 505 walls. Regenerate and import supported angled views while preserving their original sprite version and padding.
 - Extract multiple selected IFF, wall or floor entries from a FAR into one folder. Choose how to handle name collisions and review completed, skipped and failed entries.

@@ -3,7 +3,7 @@
 An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
 Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
-Version: `v1.0.0-prerelease5` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
+Version: `v1.0.0-prerelease6-dev` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
 > **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 
@@ -235,6 +235,8 @@ Enabling an age group does not add missing animations or behavior; scripts can s
 | Export image… | Save the current view as PNG or BMP. |
 | Esc | Close the viewer. |
 
+**Layers…** lets you toggle dynamic sprites by tile. If a tile has one visible layer in the selected state, Curator shows it automatically. When there are multiple choices on a tile, they start hidden to avoid mixing alternatives. Use **Automatic per tile** to restore these defaults. Choices survive rotation and zoom and reset when you change the object, state or storey. Image exports include the visible layers. The viewer marks these previews as approximate.
+
 The viewer renders stored SPR2/DGRP graphics. It does not run BHAVs, animate objects or reproduce game lighting. Stored states are capped at 64 common tile indices. **Save thumbnail** in the main window always uses default graphic state 0.
 
 ### Exporting an image
@@ -277,7 +279,7 @@ Open **View Floor…** for a standalone `.flr`, choose a stored frame, and click
 
 **Save thumbnail** explicitly writes the generated catalog bitmap into the IFF. Browsing and viewing never change it.
 
-- A new bitmap is generated from stored sprites. An embedded image is used as a display fallback when static rendering is unavailable.
+- A new bitmap is generated from stored sprites. When static rendering is unavailable, Curator looks for an embedded image matching the selected object’s catalog ID. It can also use a single catalog image in a single-object file. Dynamic objects without a matching image can show an estimated preview.
 - Embedding the same generated image repeatedly produces identical IFF bytes.
 - Thumbnail embedding requires exactly one primary object, because overwriting unrelated catalog images would be unsafe. This includes the two supplied multi-tile painting fixtures, which each have one primary and two tile definitions.
 - Multi-tile objects use their assembled visible sections. For example, the supplied `8DSsmldungeonstairs.iff` renders as a complete staircase at Far, Medium and Near zoom, with four rotations and four stored graphic states, and can embed thumbnails into its six catalog BMP resources.
@@ -479,9 +481,9 @@ describes the files on disk and leaves in-game load order to the game.
 
 ## Known limitations
 
-- **Static rendering only.** Graphic states containing *visible* dynamic layers need initialization support and are refused. A declared dynamic range is accepted when its referenced frames are verified completely transparent, or when the selected graphic set does not reference it. This is how the supplied bed, with three placeholder sprites of twelve empty frames each, can be previewed and thumbnailed. The check covers all stored directions and zooms for the selected state; a truncated or malformed frame is never accepted as proof of transparency.
+- **Dynamic layers.** Curator can preview and export estimated layer combinations. **Save thumbnail** still requires a verified static render. Objects with transparent or unused dynamic sprites remain eligible if all required frames pass strict validation. See [dynamic rendering](DYNAMIC_RENDERING.md).
 - **Missing or external graphics** can prevent rendering. Some wall objects have empty rear views, and those stay empty. See `DYNAMIC_RENDERING.md` for the inspected bed and remaining work.
-- **Multi-tile children.** The renderer excludes multi-tile child entries only when they declare graphic ID zero, zero graphic states and no dynamic layers, and no local DGRP 0 exists. They are retained unchanged in the IFF. An actual DGRP 0 still draws; missing declared graphics or visible dynamic layers remain unsupported. The fix is verified for the supplied staircase (four visible sections plus five nonvisual landing pads and upper stubs); other stairs may need additional support.
+- **Multi-tile children.** The renderer excludes multi-tile child entries only when they declare graphic ID zero, zero graphic states and no dynamic layers, and no local DGRP 0 exists. They are retained unchanged in the IFF. An actual DGRP 0 still draws; missing declared graphics can prevent rendering. The fix is verified for the supplied staircase (four visible sections plus five nonvisual landing pads and upper stubs); other stairs may need additional support.
 - **Interactions** cannot be added, deleted or reordered, and behavior scripts are not editable.
 - **FAR archives** are read-only, and only uncompressed v1a/v1b entries are supported.
 - **Windows verification is outstanding.** Game behavior, the new popups and the GUI still need Windows and in-game verification. See [VALIDATION.md](VALIDATION.md).
@@ -496,7 +498,7 @@ describes the files on disk and leaves in-game load order to the game.
 | Text editing disabled | The catalog string table is missing, unsupported or shared with another object. Categorization fields remain available. |
 | Interactions shown read-only | The table is shared with another primary object or physical family, or has no supported local data. |
 | "Ambiguous active resource" error | A single IFF has conflicting resources; this is different from a global GUID conflict found by the scanner. |
-| Object will not render, or export is disabled | Try another angle, zoom or stored state. Empty rear views and visible dynamic layers are known limits. |
+| Object will not render, or export is disabled | Try another angle, zoom or stored state. Check **Layers…** for hidden choices. Some rear views are empty. |
 | Scan finished but marked partial | You stopped it, or limits and skipped files applied. Check **Scan details**, then rescan. |
 | Scan results seem stale | Results are snapshots. Press **Scan** again after external changes. |
 | Need to undo a save | Open **Manage backups…** and restore the latest backup. |
