@@ -43,10 +43,10 @@ int main(int argc, char** argv) {
     for (size_t i = 1; i < current.size(); i++)
         assert(rooms[i] == current[i]);
     auto buy = apply(current, paint, 2);
-    assert(buy[0] == current[0] && buy[1] == 0x8020 && buy[2] == 0x8041);
+    assert(buy[0] == current[0] && buy[1] == 0x8020 && buy[2] == 0x8051);
     for (size_t i = 3; i < current.size(); i++)
         assert(buy[i] == current[i]);
-    constexpr uint16_t expected[] = {143, 159, 159, 159, 143, 159, 255, 143};
+    constexpr uint16_t expected[] = {143, 143, 143, 143, 143, 143, 239, 143};
     for (unsigned i = 0; i < 8; ++i) {
         uint16_t function = uint16_t(0x8000 | (1u << i));
         assert(subMask(function) == expected[i]);
@@ -61,6 +61,12 @@ int main(int argc, char** argv) {
         source[field] = 0x80ff;
         assert(capture(source)[field] == 0x8f);
         assert(apply(source, recipes.back(), 1u << groupFor(field))[field] == 0x8070);
+    }
+    for (unsigned f = 1; f <= 255; ++f) {
+        Settings hidden = {0, uint16_t(f), 0x8010};
+        assert(capture(hidden)[2] == 0);
+        assert(apply(hidden, paint, 2)[2] == 0x8011);
+        assert(apply(hidden, recipes.back(), 2)[2] == 0x8010);
     }
     auto plants = std::find_if(
         recipes.begin(), recipes.end(), [](const Preset& p) { return p.name == "Plants"; });

@@ -45,18 +45,9 @@ def main():
                     function = struct.unpack_from("<H", b, 80)[0]
                     struct.pack_into("<H", expected, 80, (function & 0xFF00) | 32)
                     if len(b) >= 190:
-                        old_mask = {
-                            1: 143,
-                            2: 159,
-                            4: 159,
-                            8: 159,
-                            16: 143,
-                            32: 159,
-                            64: 255,
-                            128: 143,
-                        }.get(function & 255, 0 if not (function & 255) else 65535)
+                        old_mask = 239 if function & 64 else 143 if function & 255 else 0
                         old = struct.unpack_from("<H", b, 188)[0]
-                        struct.pack_into("<H", expected, 188, (old & ~(old_mask | 159)) | 1)
+                        struct.pack_into("<H", expected, 188, (old & ~(old_mask | 143)) | 1)
                 else:
                     struct.pack_into("<H", expected, 78, struct.unpack_from("<H", b, 78)[0] ^ 4)
                 assert nb == expected

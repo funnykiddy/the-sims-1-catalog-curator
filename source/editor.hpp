@@ -47,18 +47,7 @@ struct State {
 inline void subcategories(State* s) {
     auto &function = s->groups[1], &sub = s->groups[2];
     uint16_t mask = selection(function) & 255, value = selection(sub);
-    int bit = -1;
-    for (int i = 0; i < 8; i++)
-        if (mask == (1u << i))
-            bit = i;
-    sub.subFunction = bit;
-    if (bit >= 0)
-        sub.names = subs[size_t(bit)];
-    else {
-        sub.names.clear();
-        for (int i = 0; i < 16; i++)
-            sub.names.push_back(L"Subcategory flag " + std::to_wstring(i + 1));
-    }
+    setSubcategories(sub, mask);
     fill(sub, value);
     EnableWindow(sub.list, mask != 0 && s->doc->has(s->primary, sccatalog::Subcategory));
 }

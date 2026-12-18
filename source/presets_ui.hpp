@@ -149,18 +149,8 @@ struct State {
 inline std::wstring describeField(size_t field, const scpresets::Settings& values) {
     auto categories = sccategoryui::definitions();
     auto& category = categories[field];
-    if (field == 2) {
-        int bit = -1;
-        for (int i = 0; i < 8; i++)
-            if ((values[1] & 255) == (1u << i))
-                bit = i;
-        category.subFunction = bit;
-        if (bit >= 0)
-            category.names = sccategoryui::subs[size_t(bit)];
-        else
-            for (int i = 0; i < 16; i++)
-                category.names.push_back(L"Flag " + std::to_wstring(i + 1));
-    }
+    if (field == 2)
+        sccategoryui::setSubcategories(category, values[1]);
     if (category.enumeration)
         return values[field] < category.names.size()
                    ? category.names[values[field]]
@@ -266,18 +256,7 @@ inline void fillFields(State* s) {
     bool before = s->initial;
     s->initial = true;
     unsigned function = s->draft.values[1] & 255;
-    int bit = -1;
-    for (int i = 0; i < 8; i++)
-        if (function == (1u << i))
-            bit = i;
-    auto& sub = s->categories[2];
-    sub.subFunction = bit;
-    sub.names.clear();
-    if (bit >= 0)
-        sub.names = sccategoryui::subs[size_t(bit)];
-    else
-        for (int i = 0; i < 16; i++)
-            sub.names.push_back(L"Subcategory flag " + std::to_wstring(i + 1));
+    sccategoryui::setSubcategories(s->categories[2], uint16_t(function));
     for (size_t i = 0; i < s->categories.size(); i++) {
         sccategoryui::fill(s->categories[i], s->draft.values[i]);
         EnableWindow(s->categories[i].list, (s->fieldsPresent & (1u << i)) && (i != 2 || function));

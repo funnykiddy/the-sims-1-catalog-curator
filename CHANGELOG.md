@@ -2,7 +2,8 @@
 
 ## v1.0.0-prerelease6 — December 18, 2026
 
-- Restore Decorative → Plants and separate Other across all eight Buy Mode categories. Cover all 47 stored function and subcategory combinations observed in the tested game files, including coffee tables, alarms, pets and magic.
+- **Hotfix 1** aligns the editor and presets with the 42 player-visible Buy Mode subcategories. Hidden values are preserved without displaying extra choices. Function categories follow the in-game order.
+- Restore Decorative → Plants and separate Other across all eight Buy Mode categories.
 - Correct Miscellaneous for Downtown, Vacation Island, Old Town, Studio Town and Magic Town. The editor and presets use the same flags. Review older presets that used the affected labels.
 - Preview dynamic sprites in the object viewer and adjust individual layers for each tile. Image exports reflect your choices. Thumbnail writes still require verified static graphics.
 - Match embedded catalog images to the selected object, including inside FAR archives. Use the same preview fallback in the editor.

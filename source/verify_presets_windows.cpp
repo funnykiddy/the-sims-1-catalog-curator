@@ -177,7 +177,7 @@ int wmain(int argc, wchar_t** argv) {
         snapshot = scpresetstore::save(snapshot, {}, store);
         assert(scpresetstore::load(store).presets.empty());
         // The last entry uses bit 7 even for short lists.
-        constexpr uint16_t masks[] = {0x8f, 0x9f, 0x9f, 0x9f, 0x8f, 0x9f, 0xff, 0x8f};
+        constexpr uint16_t masks[] = {0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0xef, 0x8f};
         assert(sccategoryui::subs.size() == std::size(masks));
         for (size_t i = 0; i < std::size(masks); i++)
             assert(scpresets::subMask(uint16_t(1u << i)) == masks[i]);

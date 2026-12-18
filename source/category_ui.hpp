@@ -4,35 +4,25 @@
 #include "presets.hpp"
 namespace sccategoryui {
 using namespace scui;
+// Buy Mode displays categories in a different order from their OBJD bits.
+inline constexpr std::array<uint16_t, 8> functionFlags = {1, 2, 32, 8, 4, 16, 128, 64};
 inline const std::vector<std::wstring> functions = {L"Seating",
                                                     L"Surfaces",
-                                                    L"Appliances",
-                                                    L"Electronics",
-                                                    L"Plumbing",
                                                     L"Decorative",
-                                                    L"Miscellaneous",
-                                                    L"Lighting"};
+                                                    L"Electronics",
+                                                    L"Appliances",
+                                                    L"Plumbing",
+                                                    L"Lighting",
+                                                    L"Miscellaneous"};
 inline const std::vector<std::vector<std::wstring>> subs = {
-    {L"Dining chairs", L"Lounging chairs", L"Sofas", L"Beds", L"Other"},
-    {L"Counters", L"Tables", L"End tables", L"Desks", L"Coffee tables / displays", L"Other"},
-    {L"Stoves",
-     L"Refrigerators",
-     L"Small appliances",
-     L"Large appliances",
-     L"Punch bowl (flag 16)",
-     L"Other"},
-    {L"Entertainment", L"Video", L"Audio", L"Phones", L"Alarms / devices", L"Other"},
-    {L"Toilets", L"Showers / tubs", L"Sinks", L"Hot tubs", L"Other"},
-    {L"Paintings", L"Sculptures", L"Rugs", L"Plants", L"Accents (flag 16)", L"Other"},
-    {L"Recreation",
-     L"Knowledge",
-     L"Creative",
-     L"Wardrobe",
-     L"Special (flag 16)",
-     L"Pets",
-     L"Magic",
-     L"Other"},
-    {L"Table lamps", L"Standing lamps", L"Wall lamps", L"Hanging lamps", L"Other"}};
+    {L"Dining Chairs", L"Lounge Chairs", L"Sofas", L"Beds", L"Other"},
+    {L"Counters", L"Tables", L"End Tables", L"Desks", L"Other"},
+    {L"Paintings", L"Sculptures", L"Rugs", L"Plants", L"Other"},
+    {L"Entertainment", L"Video", L"Audio", L"Phones", L"Other"},
+    {L"Stoves", L"Refrigerators", L"Small Appliances", L"Large Appliances", L"Other"},
+    {L"Toilets", L"Showers/Tubs", L"Sinks", L"Hot Tubs", L"Other"},
+    {L"Table Lamps", L"Standing Lamps", L"Wall Lamps", L"Hanging Lamps", L"Other"},
+    {L"Recreation", L"Knowledge", L"Creativity", L"Wardrobe", L"Pets", L"Magic", L"Other"}};
 struct Category {
     size_t field;
     const wchar_t* title;
@@ -41,15 +31,41 @@ struct Category {
     HWND label = nullptr, list = nullptr;
     uint16_t original = 0, known = 0;
     bool enumeration = false;
-    int subFunction = -1;
+    uint16_t subFunctions = 0;
     uint16_t flag(size_t row) const {
-        if (subFunction >= 0)
-            return scpresets::rowFlag(scpresets::subMasks.at(size_t(subFunction)), row);
+        if (field == sccatalog::Function)
+            return functionFlags.at(row);
+        if (field == sccatalog::Subcategory)
+            return scpresets::rowFlag(scpresets::subMask(subFunctions), row);
         if (tab == 2)
             return scpresets::rowFlag(scpresets::lotMask, row);
         return uint16_t(1u << row);
     }
 };
+// Multiple functions share one word. Show the names for each shared bit together.
+inline void setSubcategories(Category& sub, uint16_t functionsWord) {
+    sub.subFunctions = functionsWord & 255;
+    sub.names.clear();
+    for (size_t i = 0; i < functionFlags.size(); ++i) {
+        if (!(sub.subFunctions & functionFlags[i]))
+            continue;
+        for (size_t j = 0; j < subs[i].size(); ++j) {
+            auto bit = scpresets::rowFlag(scpresets::subMask(functionFlags[i]), j);
+            size_t row = 0;
+            while (row < 7 && sub.flag(row) != bit)
+                ++row;
+            sc::require(row < 7, "Unsupported subcategory mapping");
+            if (sub.names.size() <= row)
+                sub.names.resize(row + 1);
+            auto& name = sub.names[row];
+            if (name == subs[i][j])
+                continue;
+            if (!name.empty())
+                name += L" / ";
+            name += subs[i][j];
+        }
+    }
+}
 inline uint16_t selection(const Category& c) {
     if (c.enumeration) {
         int i = int(SendMessageW(c.list, LB_GETCURSEL, 0, 0));
