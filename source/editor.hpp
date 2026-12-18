@@ -51,6 +51,7 @@ inline void subcategories(State* s) {
     for (int i = 0; i < 8; i++)
         if (mask == (1u << i))
             bit = i;
+    sub.subFunction = bit;
     if (bit >= 0)
         sub.names = subs[size_t(bit)];
     else {

@@ -35,9 +35,17 @@ struct Preset {
 inline unsigned groupFor(size_t field) {
     return field == 0 ? 0 : field <= 2 ? 1 : unsigned(field - 1);
 }
+// Decorative rows are sparse. Plants uses bit 3 and Other uses bit 7.
+inline constexpr std::array<uint16_t, 5> decorativeFlags = {1, 2, 4, 8, 128};
 inline uint16_t subMask(uint16_t function) {
     function &= 255;
-    const int counts[] = {5, 5, 5, 4, 4, 4, 7, 5};
+    if (function == 32) {
+        uint16_t mask = 0;
+        for (auto flag : decorativeFlags)
+            mask |= flag;
+        return mask;
+    }
+    const int counts[] = {5, 5, 5, 4, 4, 0, 7, 5};
     if (!function)
         return 0;
     for (unsigned bit = 0; bit < 8; bit++)

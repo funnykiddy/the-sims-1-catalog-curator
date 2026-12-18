@@ -176,9 +176,11 @@ int wmain(int argc, wchar_t** argv) {
         fails([&] { scpresetstore::save(stale, {custom}, store); });
         snapshot = scpresetstore::save(snapshot, {}, store);
         assert(scpresetstore::load(store).presets.empty());
-        for (size_t i = 0; i < sccategoryui::subs.size(); i++)
-            assert(scpresets::subMask(uint16_t(1u << i)) ==
-                   ((1u << sccategoryui::subs[i].size()) - 1));
+        // Preset masks can be narrower than the UI and need not be contiguous.
+        constexpr uint16_t masks[] = {31, 31, 31, 15, 15, 0x8f, 127, 31};
+        assert(sccategoryui::subs.size() == std::size(masks));
+        for (size_t i = 0; i < std::size(masks); i++)
+            assert(scpresets::subMask(uint16_t(1u << i)) == masks[i]);
         auto help = sccuratorassist::show(editor, false, "presets");
         auto hs = (sccuratorassist::State*)GetWindowLongPtrW(help, GWLP_USERDATA);
         assert(hs && (GetWindowLongPtrW(hs->list, GWL_STYLE) & WS_VSCROLL) &&

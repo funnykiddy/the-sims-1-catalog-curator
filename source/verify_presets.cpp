@@ -47,6 +47,15 @@ int main(int argc, char** argv) {
     for (size_t i = 3; i < current.size(); i++)
         assert(buy[i] == current[i]);
     assert(subMask(0x8001) == 31 && subMask(128) == 31);
+    assert(subMask(32) == 0x8f);
+    auto plants = std::find_if(
+        recipes.begin(), recipes.end(), [](const Preset& p) { return p.name == "Plants"; });
+    assert(plants != recipes.end() && plants->values[1] == 32 && plants->values[2] == 8);
+    Settings other = {0, 32, 0x80f0};
+    auto planted = apply(other, *plants, 2);
+    assert(planted[2] == 0x8078 && capture(planted)[2] == 8);
+    assert(capture(other)[2] == 128);
+    assert(apply(planted, paint, 2)[2] == 0x8071);
     auto custom = paint;
     custom.starter = false;
     custom.id = 1;

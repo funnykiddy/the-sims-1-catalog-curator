@@ -154,6 +154,7 @@ inline std::wstring describeField(size_t field, const scpresets::Settings& value
         for (int i = 0; i < 8; i++)
             if ((values[1] & 255) == (1u << i))
                 bit = i;
+        category.subFunction = bit;
         if (bit >= 0)
             category.names = sccategoryui::subs[size_t(bit)];
         else
@@ -166,7 +167,7 @@ inline std::wstring describeField(size_t field, const scpresets::Settings& value
                    : L"Stored value " + std::to_wstring(values[field]);
     std::wstring result;
     for (size_t i = 0; i < category.names.size(); i++)
-        if (values[field] & (1u << i)) {
+        if (values[field] & category.flag(i)) {
             if (!result.empty())
                 result += L", ";
             result += category.names[i];
@@ -270,6 +271,7 @@ inline void fillFields(State* s) {
         if (function == (1u << i))
             bit = i;
     auto& sub = s->categories[2];
+    sub.subFunction = bit;
     sub.names.clear();
     if (bit >= 0)
         sub.names = sccategoryui::subs[size_t(bit)];

@@ -5,6 +5,7 @@
 #include "object_viewer.hpp"
 #include "win_ui.hpp"
 #include "dynamic_test_data.hpp"
+#include "presets_ui.hpp"
 #include <cassert>
 
 int wmain() {
@@ -25,6 +26,32 @@ int wmain() {
                                  scui::instance,
                                  nullptr);
     assert(owner);
+    auto sub = sccategoryui::definitions()[2];
+    sub.subFunction = 5;
+    sub.names = sccategoryui::subs[5];
+    sub.list = CreateWindowW(L"LISTBOX",
+                             L"",
+                             WS_CHILD | LBS_MULTIPLESEL,
+                             0,
+                             0,
+                             100,
+                             100,
+                             owner,
+                             nullptr,
+                             scui::instance,
+                             nullptr);
+    assert(sub.list);
+    sccategoryui::fill(sub, 0x8078);
+    assert(sub.names.at(3) == L"Plants" && sub.names.at(4) == L"Other");
+    assert(SendMessageW(sub.list, LB_GETSEL, 3, 0) == 1);
+    assert(SendMessageW(sub.list, LB_GETSEL, 4, 0) == 0);
+    assert(sccategoryui::selection(sub) == 0x8078);
+    SendMessageW(sub.list, LB_SETSEL, FALSE, 3);
+    SendMessageW(sub.list, LB_SETSEL, TRUE, 4);
+    assert(sccategoryui::selection(sub) == 0x80f0);
+    assert(scpresetsui::describeField(2, {0, 32, 8}) == L"Plants");
+    assert(scpresetsui::describeField(2, {0, 32, 128}) == L"Other");
+    DestroyWindow(sub.list);
     auto original = dynamic_test::sample();
     auto resources = scwrite::parse(original);
     for (auto& r : resources)

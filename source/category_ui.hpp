@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #pragma once
 #include "win_ui.hpp"
+#include "presets.hpp"
 namespace sccategoryui {
 using namespace scui;
 inline const std::vector<std::wstring> functions = {L"Seating",
@@ -17,7 +18,7 @@ inline const std::vector<std::vector<std::wstring>> subs = {
     {L"Stoves", L"Refrigerators", L"Small appliances", L"Large appliances", L"Other"},
     {L"Entertainment", L"Video", L"Audio", L"Phones", L"Other"},
     {L"Toilets", L"Showers / tubs", L"Sinks", L"Hot tubs", L"Other"},
-    {L"Paintings", L"Sculptures", L"Rugs", L"Other"},
+    {L"Paintings", L"Sculptures", L"Rugs", L"Plants", L"Other"},
     {L"Recreation", L"Knowledge", L"Creative", L"Wardrobe", L"Other", L"Pets", L"Magic"},
     {L"Table lamps", L"Standing lamps", L"Wall lamps", L"Hanging lamps", L"Other"}};
 struct Category {
@@ -28,6 +29,12 @@ struct Category {
     HWND label = nullptr, list = nullptr;
     uint16_t original = 0, known = 0;
     bool enumeration = false;
+    int subFunction = -1;
+    uint16_t flag(size_t row) const {
+        if (subFunction == 5)
+            return scpresets::decorativeFlags.at(row);
+        return uint16_t(1u << row);
+    }
 };
 inline uint16_t selection(const Category& c) {
     if (c.enumeration) {
@@ -37,14 +44,15 @@ inline uint16_t selection(const Category& c) {
     uint16_t value = c.original & ~c.known;
     for (size_t i = 0; i < c.names.size() && i < 16; i++)
         if (SendMessageW(c.list, LB_GETSEL, i, 0) > 0)
-            value |= uint16_t(1u << i);
+            value |= c.flag(i);
     return value;
 }
 inline void fill(Category& c, uint16_t value) {
     c.original = value;
     SendMessageW(c.list, LB_RESETCONTENT, 0, 0);
-    c.known = c.enumeration ? 0xffff
-                            : uint16_t(c.names.size() >= 16 ? 65535 : (1u << c.names.size()) - 1);
+    c.known = c.enumeration ? 0xffff : 0;
+    for (size_t i = 0; i < c.names.size() && i < 16 && !c.enumeration; i++)
+        c.known |= c.flag(i);
     for (const auto& n : c.names)
         SendMessageW(c.list, LB_ADDSTRING, 0, (LPARAM)n.c_str());
     if (c.enumeration) {
@@ -55,7 +63,7 @@ inline void fill(Category& c, uint16_t value) {
         SendMessageW(c.list, LB_SETCURSEL, std::min(size_t(value), c.names.size()), 0);
     } else
         for (size_t i = 0; i < c.names.size(); i++)
-            SendMessageW(c.list, LB_SETSEL, (value & (1u << i)) != 0, i);
+            SendMessageW(c.list, LB_SETSEL, (value & c.flag(i)) != 0, i);
 }
 inline std::vector<Category> definitions() {
     return {
