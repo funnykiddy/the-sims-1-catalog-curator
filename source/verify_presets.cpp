@@ -46,16 +46,30 @@ int main(int argc, char** argv) {
     assert(buy[0] == current[0] && buy[1] == 0x8020 && buy[2] == 0x8041);
     for (size_t i = 3; i < current.size(); i++)
         assert(buy[i] == current[i]);
-    assert(subMask(0x8001) == 31 && subMask(128) == 31);
-    assert(subMask(32) == 0x8f);
+    constexpr uint16_t expected[] = {143, 159, 159, 159, 143, 159, 255, 143};
+    for (unsigned i = 0; i < 8; ++i) {
+        uint16_t function = uint16_t(0x8000 | (1u << i));
+        assert(subMask(function) == expected[i]);
+        for (unsigned value = 0; value < 256; ++value) {
+            Settings source = {0, function, uint16_t(value | 0x8000)};
+            assert(capture(source)[2] == (value & expected[i]));
+            assert(apply(source, recipes.back(), 2)[2] == (source[2] & ~expected[i]));
+        }
+    }
+    for (size_t field = 4; field < fields.size(); ++field) {
+        Settings source{};
+        source[field] = 0x80ff;
+        assert(capture(source)[field] == 0x8f);
+        assert(apply(source, recipes.back(), 1u << groupFor(field))[field] == 0x8070);
+    }
     auto plants = std::find_if(
         recipes.begin(), recipes.end(), [](const Preset& p) { return p.name == "Plants"; });
     assert(plants != recipes.end() && plants->values[1] == 32 && plants->values[2] == 8);
-    Settings other = {0, 32, 0x80f0};
+    Settings other = {0, 32, 0x80e0};
     auto planted = apply(other, *plants, 2);
-    assert(planted[2] == 0x8078 && capture(planted)[2] == 8);
+    assert(planted[2] == 0x8068 && capture(planted)[2] == 8);
     assert(capture(other)[2] == 128);
-    assert(apply(planted, paint, 2)[2] == 0x8071);
+    assert(apply(planted, paint, 2)[2] == 0x8061);
     auto custom = paint;
     custom.starter = false;
     custom.id = 1;
@@ -67,7 +81,7 @@ int main(int argc, char** argv) {
     edited[0] ^= 4;
     assert(edited[0] == 0xa50c && edited[1] == current[1]);
     auto clear = apply(current, recipes.back(), 255);
-    assert(clear[0] == 0xa500 && clear[1] == 0x8000 && clear[2] == 0x8040 && clear[3] == 0);
+    assert(clear[0] == 0xa500 && clear[1] == 0x8000 && clear[2] == 0x8050 && clear[3] == 0);
     assert(clear[4] == 0x8300 && clear[8] == 0x8100);
     assert(apply(current, paint, 2, 1) == current);
     fails([&] { apply(current, paint, 4); });

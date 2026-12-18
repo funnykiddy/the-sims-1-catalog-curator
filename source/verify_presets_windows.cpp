@@ -176,8 +176,8 @@ int wmain(int argc, wchar_t** argv) {
         fails([&] { scpresetstore::save(stale, {custom}, store); });
         snapshot = scpresetstore::save(snapshot, {}, store);
         assert(scpresetstore::load(store).presets.empty());
-        // Preset masks can be narrower than the UI and need not be contiguous.
-        constexpr uint16_t masks[] = {31, 31, 31, 15, 15, 0x8f, 127, 31};
+        // The last entry uses bit 7 even for short lists.
+        constexpr uint16_t masks[] = {0x8f, 0x9f, 0x9f, 0x9f, 0x8f, 0x9f, 0xff, 0x8f};
         assert(sccategoryui::subs.size() == std::size(masks));
         for (size_t i = 0; i < std::size(masks); i++)
             assert(scpresets::subMask(uint16_t(1u << i)) == masks[i]);

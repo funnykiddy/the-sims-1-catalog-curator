@@ -35,29 +35,35 @@ struct Preset {
 inline unsigned groupFor(size_t field) {
     return field == 0 ? 0 : field <= 2 ? 1 : unsigned(field - 1);
 }
-// Decorative rows are sparse. Plants uses bit 3 and Other uses bit 7.
-inline constexpr std::array<uint16_t, 5> decorativeFlags = {1, 2, 4, 8, 128};
+// In each list the last displayed row is bit 7. Unlisted gaps are opaque.
+inline constexpr std::array<uint16_t, 8> subMasks = {
+    0x8f, 0x9f, 0x9f, 0x9f, 0x8f, 0x9f, 0xff, 0x8f};
+inline constexpr uint16_t lotMask = 0x8f;
+inline uint16_t rowFlag(uint16_t mask, size_t row) {
+    for (unsigned bit = 0; bit < 16; ++bit) {
+        uint16_t flag = uint16_t(1u << bit);
+        if (mask & flag) {
+            if (!row)
+                return flag;
+            --row;
+        }
+    }
+    return 0;
+}
 inline uint16_t subMask(uint16_t function) {
     function &= 255;
-    if (function == 32) {
-        uint16_t mask = 0;
-        for (auto flag : decorativeFlags)
-            mask |= flag;
-        return mask;
-    }
-    const int counts[] = {5, 5, 5, 4, 4, 0, 7, 5};
     if (!function)
         return 0;
-    for (unsigned bit = 0; bit < 8; bit++)
+    for (unsigned bit = 0; bit < subMasks.size(); bit++)
         if (function == (1u << bit))
-            return uint16_t((1u << counts[bit]) - 1);
+            return subMasks[bit];
     return 65535;
 }
 inline uint16_t knownMask(size_t field, const Settings& values) {
     return field == 0 || field == 1 ? 255
            : field == 2             ? subMask(values[1])
            : field == 3             ? 65535
-                                    : 31;
+                                    : lotMask;
 }
 inline Settings capture(const Settings& values) {
     Settings result = values;

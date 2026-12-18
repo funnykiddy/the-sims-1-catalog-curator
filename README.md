@@ -3,7 +3,7 @@
 An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
 Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
-Version: `v1.0.0-prerelease6-dev` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
+Version: `v1.0.0-prerelease6` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
 > **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 
@@ -129,6 +129,14 @@ The indicator reports the highest recognizable expansion-pack check found in the
 - **Lot areas**: Downtown, Vacation Island, Old Town, Studio Town and Magic Town
 
 In the category lists, click entries to toggle them. No selection means None. Unrecognized bits and fields are preserved, and older objects keep fields they never stored; the app does not add fields absent from an older OBJD resource.
+
+**Category changes in prerelease6**
+
+Decorative now separates Plants from Other. All eight Buy Mode categories use the game's separate Other flag. The editor and presets also recognize coffee tables and displays, alarms and devices, and the separate Miscellaneous flag in each of the five lot areas.
+
+Some objects share a flag despite having different uses. Curator uses descriptive labels such as Special (flag 16) for these groups. A stored flag does not guarantee a separate button in the game.
+
+**If you used an earlier build**, review objects and custom presets where you chose Other or a lot area's Miscellaneous. The old labels sometimes referred to a different flag. Curator leaves stored values unchanged until you edit and save them.
 
 Catalog edits can target a selected primary OBJD without changing other primaries. Shared catalog text is protected.
 

@@ -14,12 +14,24 @@ inline const std::vector<std::wstring> functions = {L"Seating",
                                                     L"Lighting"};
 inline const std::vector<std::vector<std::wstring>> subs = {
     {L"Dining chairs", L"Lounging chairs", L"Sofas", L"Beds", L"Other"},
-    {L"Counters", L"Tables", L"End tables", L"Desks", L"Other"},
-    {L"Stoves", L"Refrigerators", L"Small appliances", L"Large appliances", L"Other"},
-    {L"Entertainment", L"Video", L"Audio", L"Phones", L"Other"},
+    {L"Counters", L"Tables", L"End tables", L"Desks", L"Coffee tables / displays", L"Other"},
+    {L"Stoves",
+     L"Refrigerators",
+     L"Small appliances",
+     L"Large appliances",
+     L"Punch bowl (flag 16)",
+     L"Other"},
+    {L"Entertainment", L"Video", L"Audio", L"Phones", L"Alarms / devices", L"Other"},
     {L"Toilets", L"Showers / tubs", L"Sinks", L"Hot tubs", L"Other"},
-    {L"Paintings", L"Sculptures", L"Rugs", L"Plants", L"Other"},
-    {L"Recreation", L"Knowledge", L"Creative", L"Wardrobe", L"Other", L"Pets", L"Magic"},
+    {L"Paintings", L"Sculptures", L"Rugs", L"Plants", L"Accents (flag 16)", L"Other"},
+    {L"Recreation",
+     L"Knowledge",
+     L"Creative",
+     L"Wardrobe",
+     L"Special (flag 16)",
+     L"Pets",
+     L"Magic",
+     L"Other"},
     {L"Table lamps", L"Standing lamps", L"Wall lamps", L"Hanging lamps", L"Other"}};
 struct Category {
     size_t field;
@@ -31,8 +43,10 @@ struct Category {
     bool enumeration = false;
     int subFunction = -1;
     uint16_t flag(size_t row) const {
-        if (subFunction == 5)
-            return scpresets::decorativeFlags.at(row);
+        if (subFunction >= 0)
+            return scpresets::rowFlag(scpresets::subMasks.at(size_t(subFunction)), row);
+        if (tab == 2)
+            return scpresets::rowFlag(scpresets::lotMask, row);
         return uint16_t(1u << row);
     }
 };

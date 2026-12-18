@@ -41,14 +41,40 @@ int wmain() {
                              scui::instance,
                              nullptr);
     assert(sub.list);
-    sccategoryui::fill(sub, 0x8078);
-    assert(sub.names.at(3) == L"Plants" && sub.names.at(4) == L"Other");
+    const size_t counts[] = {5, 6, 6, 6, 5, 6, 8, 5};
+    auto verifyRows = [](sccategoryui::Category& group, size_t count) {
+        assert(group.names.size() == count);
+        for (size_t row = 0; row < count; ++row) {
+            auto expected = uint16_t(row + 1 == count ? 128 : (1u << row));
+            sccategoryui::fill(group, uint16_t(0x8000 | expected));
+            assert(SendMessageW(group.list, LB_GETSEL, row, 0) == 1);
+            assert(sccategoryui::selection(group) == (0x8000 | expected));
+            SendMessageW(group.list, LB_SETSEL, FALSE, row);
+            assert(sccategoryui::selection(group) == 0x8000);
+        }
+    };
+    auto groups = sccategoryui::definitions();
+    for (size_t i = 0; i < 8; ++i) {
+        auto group = groups[2];
+        group.list = sub.list;
+        group.subFunction = int(i);
+        group.names = sccategoryui::subs.at(i);
+        verifyRows(group, counts[i]);
+        assert(group.names.back() == L"Other");
+    }
+    for (size_t i = 4; i < groups.size(); ++i) {
+        groups[i].list = sub.list;
+        verifyRows(groups[i], 5);
+        assert(groups[i].names.back() == L"Miscellaneous");
+    }
+    sccategoryui::fill(sub, 0x8068);
+    assert(sub.names.at(3) == L"Plants" && sub.names.at(5) == L"Other");
     assert(SendMessageW(sub.list, LB_GETSEL, 3, 0) == 1);
-    assert(SendMessageW(sub.list, LB_GETSEL, 4, 0) == 0);
-    assert(sccategoryui::selection(sub) == 0x8078);
+    assert(SendMessageW(sub.list, LB_GETSEL, 5, 0) == 0);
+    assert(sccategoryui::selection(sub) == 0x8068);
     SendMessageW(sub.list, LB_SETSEL, FALSE, 3);
-    SendMessageW(sub.list, LB_SETSEL, TRUE, 4);
-    assert(sccategoryui::selection(sub) == 0x80f0);
+    SendMessageW(sub.list, LB_SETSEL, TRUE, 5);
+    assert(sccategoryui::selection(sub) == 0x80e0);
     assert(scpresetsui::describeField(2, {0, 32, 8}) == L"Plants");
     assert(scpresetsui::describeField(2, {0, 32, 128}) == L"Other");
     DestroyWindow(sub.list);
