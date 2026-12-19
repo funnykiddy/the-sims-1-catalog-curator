@@ -3,7 +3,7 @@
 An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
 Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
-Version: `v1.0.0-prerelease6-hotfix2-dev` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
+Version: `v1.0.0-prerelease6-hotfix2` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
 > **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 

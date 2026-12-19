@@ -1,6 +1,6 @@
 # Release history
 
-## Prerelease6 development build (unreleased)
+## v1.0.0-prerelease6 (Hotfix 2) — December 18, 2026
 
 - Match SimCategorizer 3.06.0004 for Room, Function, Subcategory, Build and the five Away Lot fields. Buy Mode Other uses 16. Away Lot Miscellaneous uses 128.
 - Show subcategories for the first checked function in list order. Give each Away Lot an explicit None option and keep Build single-select.
