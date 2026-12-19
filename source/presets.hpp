@@ -35,9 +35,18 @@ struct Preset {
 inline unsigned groupFor(size_t field) {
     return field == 0 ? 0 : field <= 2 ? 1 : unsigned(field - 1);
 }
-// In each list the last displayed row is bit 7. Unlisted gaps are opaque.
-// Bit 4 occurs in game files but has no player-facing category.
-inline constexpr uint16_t lotMask = 0x8f;
+// SimCategorizer 3.06.0004 sums selected item values into one byte.
+// Other belongs to the fifth subcategory row, not the last Away Lot row.
+inline constexpr uint16_t buyOther = 16;
+inline constexpr uint16_t awayMisc = 128;
+inline constexpr uint16_t firstFunction(uint16_t flags) {
+    flags &= 255;
+    return uint16_t(flags & -int(flags));
+}
+inline constexpr uint16_t replaceLow(uint16_t word, uint16_t value) {
+    return uint16_t((word & 0xff00) | (value & 255));
+}
+inline constexpr uint16_t lotMask = 15 | awayMisc;
 inline uint16_t rowFlag(uint16_t mask, size_t row) {
     for (unsigned bit = 0; bit < 16; ++bit) {
         uint16_t flag = uint16_t(1u << bit);
@@ -50,22 +59,21 @@ inline uint16_t rowFlag(uint16_t mask, size_t row) {
     return 0;
 }
 inline uint16_t subMask(uint16_t function) {
-    function &= 255;
-    if (!function)
+    auto active = firstFunction(function);
+    if (!active)
         return 0;
-    return (function & 64) ? 0xef : 0x8f;
+    return uint16_t(15 | buyOther | (active == 64 ? 96 : 0));
 }
 inline uint16_t knownMask(size_t field, const Settings& values) {
     return field == 0 || field == 1 ? 255
            : field == 2             ? subMask(values[1])
-           : field == 3             ? 65535
+           : field == 3             ? 255
                                     : lotMask;
 }
 inline Settings capture(const Settings& values) {
     Settings result = values;
     for (size_t i = 0; i < result.size(); i++)
-        if (i != 3)
-            result[i] &= knownMask(i, values);
+        result[i] &= knownMask(i, values);
     return result;
 }
 inline unsigned availableGroups(unsigned fieldsPresent) {
@@ -85,15 +93,14 @@ inline Settings apply(const Settings& current,
     Settings result = current;
     for (size_t i = 0; i < fields.size(); i++)
         if ((groups & (1u << groupFor(i))) && (fieldsPresent & (1u << i))) {
-            if (i == 3) {
-                sc::require(preset.values[i] <= 7, "Choose a supported build-mode category");
-                result[i] = preset.values[i];
-            } else {
-                uint16_t desired = knownMask(i, preset.values), mask = desired;
-                if (i == 2)
-                    mask |= subMask(current[1]);
-                result[i] = uint16_t((current[i] & ~mask) | (preset.values[i] & desired));
-            }
+            uint16_t value = preset.values[i] & knownMask(i, preset.values);
+            if (i == 3)
+                sc::require(value <= 7, "Choose a supported build-mode category");
+            // A stored custom recipe from prerelease6 may encode Other as 128.
+            // Never reinterpret raw object bytes or an editor draft this way.
+            if (i == 2 && preset.id && firstFunction(preset.values[1]) && (preset.values[2] & 128))
+                value |= buyOther;
+            result[i] = replaceLow(current[i], value);
         }
     return result;
 }

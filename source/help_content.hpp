@@ -30,7 +30,7 @@ Tips: Identical filenames in different folders remain separate objects. The scan
      "Edit catalog information",
      R"(1. Select the intended object, then choose Edit object.
 2. Change its name, description, price or categories. Choose a catalog language to edit that translation.
-3. Use the category tabs for rooms/buy mode, build mode and Lot areas (Downtown, Vacation Island, Old Town, Studio Town and Magic Town). Click list entries to toggle them; no selection means None.
+3. Use the category tabs for rooms/buy mode, build mode and Lot areas (Downtown, Vacation Island, Old Town, Studio Town and Magic Town). The first checked function in list order determines the subcategories. Changing that function clears the old subcategory selection. Select one Build mode entry. For each lot, choose any combination or select None to clear it. An edit replaces the selected field’s category byte, including unlisted settings.
 4. Save object writes the IFF and keeps a recovery copy outside the game folder. Cancel discards all unsaved changes.
 
 Tips: Other languages remain unchanged unless you deliberately check Use this name and description for all languages. Unsupported or shared catalog text is unavailable for editing. Fields absent from older objects are not added.)"},
@@ -50,7 +50,7 @@ In an object editor, Function / subfunction groups function categories and their
 
 Save draft as stores your proposed values as a custom preset. Save current as stores the object editor's current category values. Both use the groups you selected. Update, Rename and Delete affect custom presets only. Starter recipes remain available; save a custom copy to adapt one.
 
-Tips: Presets do not set the name, description, price, read-only state, thumbnail or interactions. Unselected groups and unknown flags are retained. Saved custom presets are stored separately from the game and are not remembered as a default for new objects. Preset-library changes are saved when you explicitly use a preset-management command; they are independent of Save object.)"},
+Tips: Presets do not set the name, description, price, read-only state, thumbnail or interactions. Only the checked groups are replaced, including their unlisted settings. Saved custom presets are stored separately from the game and are not remembered as a default for new objects. Preset-library changes are saved when you explicitly use a preset-management command; they are independent of Save object.)"},
     {"objectgraphics",
      "Missing definitions and multi-storey objects",
      R"(Some IFFs contain local stored graphics but no active OBJD object definition. Their catalog name/description may still be readable from one unambiguous CTSS. The app labels them Graphics-only IFF, shows available graphics/catalog images and enables View object. The viewer labels its selector Stored group and can rotate/zoom/export those local DGRP images.

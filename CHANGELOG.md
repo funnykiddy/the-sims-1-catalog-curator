@@ -1,5 +1,11 @@
 # Release history
 
+## Prerelease6 development build (unreleased)
+
+- Match SimCategorizer 3.06.0004 for Room, Function, Subcategory, Build and the five Away Lot fields. Buy Mode Other uses 16. Away Lot Miscellaneous uses 128.
+- Show subcategories for the first checked function in list order. Give each Away Lot an explicit None option and keep Build single-select.
+- Preserve untouched fields and upper bytes. Applying a group replaces its category bytes. Older custom recipes using 128 for Buy Mode Other apply as 16 without rewriting the preset file.
+
 ## v1.0.0-prerelease6 — December 18, 2026
 
 - **Hotfix 1** aligns the editor and presets with the 42 player-visible Buy Mode subcategories. Hidden values are preserved without displaying extra choices. Function categories follow the in-game order.

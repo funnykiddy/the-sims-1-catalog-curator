@@ -3,7 +3,7 @@
 An independent Windows x64 application for organizing The Sims 1 objects, walls and floors: edit catalog data, preview objects, find and fix object-ID conflicts, and manage recovery copies safely.
 
 Project by **funnykiddy**, with **AI-assisted coding using OpenAI ChatGPT / Codex**.
-Version: `v1.0.0-prerelease6-hotfix1` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
+Version: `v1.0.0-prerelease6-hotfix2-dev` · License: MPL-2.0 · Release history: [CHANGELOG.md](CHANGELOG.md)
 
 > **Unsigned prerelease.** Portable tests and cross-compilation do not establish Windows GUI behavior, game compatibility or an antivirus verdict. Keep Windows Security enabled and leave a detected build blocked for investigation. Test on disposable copies first, and close the game while managing its objects.
 
@@ -50,7 +50,7 @@ Developer documents: [CONTRIBUTING.md](CONTRIBUTING.md) (setup and checks) · [A
 - Export a content inventory CSV for loose files and supported FAR entries.
 - Built-in searchable help (**F1**).
 
-Browsing, viewing and scanning never modify IFFs. Unrecognized bits and fields are preserved on save.
+Browsing, viewing and scanning never modify IFFs. Saving preserves untouched category fields and the upper byte of every category word.
 
 ## What is included
 
@@ -128,15 +128,15 @@ The indicator reports the highest recognizable expansion-pack check found in the
 - build mode
 - **Lot areas**: Downtown, Vacation Island, Old Town, Studio Town and Magic Town
 
-In the category lists, click entries to toggle them. No selection means None. Unrecognized bits and fields are preserved, and older objects keep fields they never stored; the app does not add fields absent from an older OBJD resource.
+Click entries to toggle them. The first checked function in list order determines the subcategories. Changing that function clears the previous subcategory selection. Choose one Build mode entry, including None. Each Away Lot accepts multiple choices. Selecting None clears only that lot.
 
 **Category changes in prerelease6**
 
-The editor and presets show the 42 Buy Mode subcategories available to players across eight function categories. Decorative includes Plants and Other. Miscellaneous includes Creativity, Wardrobe, Pets, Magic and Other. When several functions are selected, names that share a setting appear together. Hidden values already stored in an object are preserved.
+The editor and presets use the flag values from SimCategorizer 3.06.0004. There are 42 Buy Mode subcategories across eight functions. Decorative → Plants uses 8 and Buy Mode → Other uses 16. Miscellaneous also offers Pets (32) and Magic (64). In all five Away Lot lists, Miscellaneous uses 128. Build mode uses a single value from 0 (None) to 7 (Pool).
 
-All five lot areas use the separate Miscellaneous flag.
+An edit replaces the selected category byte, including any unlisted settings in it. Untouched fields and upper bytes are preserved. Older objects keep their original fields.
 
-**If you used an earlier build**, review objects and custom presets where you chose Other or a lot area's Miscellaneous. The old labels sometimes referred to a different flag. Curator leaves stored values unchanged until you edit and save them.
+**If you used Hotfix 1**, review objects saved with Buy Mode → Other. To change the old value of 128, select Other and save. Opening an object or editing its price leaves the original category bytes intact. Curator interprets 128 in a saved custom preset’s Buy Mode subcategory as Other when applying the recipe. The preset file stays unchanged until you explicitly edit it.
 
 Catalog edits can target a selected primary OBJD without changing other primaries. Shared catalog text is protected.
 
@@ -166,7 +166,7 @@ Open **Edit object → Presets…**. It initially shows **Current values (no pre
 4. **Use selected groups** returns those values to the object editor. Keep customizing there if desired.
 5. **Save object** writes the IFF through the normal backup and source-change checks.
 
-Closing Presets without using the values leaves the editor unchanged. Unselected groups and unrecognized flags are retained.
+Closing Presets without using the values leaves the editor unchanged. Unselected groups are retained. A checked group replaces its category bytes, including any unlisted settings shown in the preview.
 
 The 22 starter recipes cover common room and buy-mode categories. A separate **Clear recognized categories** recipe is available for explicit use. Groups you did not choose start with your current values.
 

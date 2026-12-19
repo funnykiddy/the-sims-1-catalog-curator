@@ -151,10 +151,11 @@ inline std::wstring describeField(size_t field, const scpresets::Settings& value
     auto& category = categories[field];
     if (field == 2)
         sccategoryui::setSubcategories(category, values[1]);
-    if (category.enumeration)
-        return values[field] < category.names.size()
-                   ? category.names[values[field]]
-                   : L"Stored value " + std::to_wstring(values[field]);
+    if (category.enumeration) {
+        size_t build = values[field] & 255;
+        return build < category.names.size() ? category.names[build]
+                                             : L"Stored value " + std::to_wstring(build);
+    }
     std::wstring result;
     for (size_t i = 0; i < category.names.size(); i++)
         if (values[field] & category.flag(i)) {
@@ -162,6 +163,8 @@ inline std::wstring describeField(size_t field, const scpresets::Settings& value
                 result += L", ";
             result += category.names[i];
         }
+    if ((values[field] & 255) & ~scpresets::knownMask(field, values))
+        result += result.empty() ? L"Unlisted setting" : L" + unlisted setting";
     return result.empty() ? L"None" : result;
 }
 inline std::wstring describe(unsigned group, const scpresets::Settings& values, unsigned present) {
@@ -205,7 +208,8 @@ inline void refreshPreview(State* s) {
                 body += wide(scpresets::groupNames[group]) + L"\r\nCurrent: " +
                         describe(group, s->input, s->fieldsPresent) + L"\r\nProposed: " +
                         describe(group, after, s->fieldsPresent) + L"\r\n\r\n";
-        body += L"Unselected groups keep your manual settings. Unrecognized bits are preserved. "
+        body += L"Unselected groups keep your manual settings. Checked groups replace their "
+                L"category bytes. "
                 L"Save object in the parent editor is the step that writes the IFF.";
     }
     SetWindowTextW(s->preview, body.c_str());
@@ -534,9 +538,13 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
             }
             if (id >= FirstField && id < FirstField + 9 && event == LBN_SELCHANGE) {
                 size_t field = size_t(id - FirstField);
+                sccategoryui::changed(s->categories[field]);
                 s->draft.values[field] = sccategoryui::selection(s->categories[field]);
                 if (field == 1) {
                     s->draft.values[2] = sccategoryui::selection(s->categories[2]);
+                    if (s->categories[2].activeFunction !=
+                        scpresets::firstFunction(s->draft.values[1]))
+                        s->draft.values[2] &= 0xff00;
                     fillFields(s);
                 }
                 unsigned group = scpresets::groupFor(field);

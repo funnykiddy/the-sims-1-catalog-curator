@@ -40,57 +40,81 @@ int wmain() {
                              scui::instance,
                              nullptr);
     assert(sub.list);
-    const size_t counts[] = {5, 5, 5, 5, 5, 5, 5, 7};
-    auto verifyRows = [](sccategoryui::Category& group, size_t count) {
-        assert(group.names.size() == count);
-        for (size_t row = 0; row < count; ++row) {
-            const uint16_t flags[] = {1, 2, 4, 8, 32, 64, 128};
-            auto expected = row + 1 == count ? uint16_t(128) : flags[row];
-            sccategoryui::fill(group, uint16_t(0x8000 | expected));
+    auto groups = sccategoryui::definitions();
+    auto verifyRows = [&](sccategoryui::Category group, std::vector<uint16_t> flags) {
+        group.list = sub.list;
+        assert(group.names.size() == flags.size());
+        for (size_t row = 0; row < flags.size(); ++row) {
+            auto value = uint16_t(0xa500 | flags[row]);
+            sccategoryui::fill(group, value);
             assert(SendMessageW(group.list, LB_GETSEL, row, 0) == 1);
-            assert(sccategoryui::selection(group) == (0x8000 | expected));
-            SendMessageW(group.list, LB_SETSEL, FALSE, row);
-            assert(sccategoryui::selection(group) == 0x8000);
+            assert(sccategoryui::selection(group) == value);
+            sccategoryui::fill(group, 0xa500);
+            SendMessageW(group.list, LB_SETCARETINDEX, row, FALSE);
+            SendMessageW(group.list, LB_SETSEL, TRUE, row);
+            sccategoryui::changed(group);
+            assert(sccategoryui::selection(group) == value);
         }
     };
-    auto groups = sccategoryui::definitions();
+    verifyRows(groups[0], {1, 2, 4, 8, 16, 32, 64, 128});
+    verifyRows(groups[1], {1, 2, 4, 8, 16, 32, 64, 128});
+    assert(groups[0].names[3] == L"Family Room");
+    const wchar_t* categories[] = {L"Seating",
+                                   L"Surfaces",
+                                   L"Appliances",
+                                   L"Electronics",
+                                   L"Plumbing",
+                                   L"Decorative",
+                                   L"Miscellaneous",
+                                   L"Lighting"};
     for (size_t i = 0; i < 8; ++i) {
-        auto group = groups[2];
-        group.list = sub.list;
-        constexpr uint16_t bits[] = {1, 2, 32, 8, 4, 16, 128, 64};
-        auto function = groups[1];
-        function.list = sub.list;
-        sccategoryui::fill(function, bits[i]);
-        assert(SendMessageW(function.list, LB_GETSEL, i, 0) == 1);
-        assert(sccategoryui::selection(function) == bits[i]);
-        sccategoryui::setSubcategories(group, bits[i]);
-        assert(group.names == sccategoryui::subs.at(i));
-        verifyRows(group, counts[i]);
-        assert(group.names.back() == L"Other");
+        assert(groups[1].names.at(i) == categories[i]);
+        sccategoryui::setSubcategories(sub, uint16_t(1u << i));
+        assert(sub.names.at(4) == L"Other");
+        if (i == 6) {
+            verifyRows(sub, {1, 2, 4, 8, 16, 32, 64});
+            assert(sub.names[5] == L"Pets" && sub.names[6] == L"Magic");
+        } else
+            verifyRows(sub, {1, 2, 4, 8, 16});
     }
     for (size_t i = 4; i < groups.size(); ++i) {
-        groups[i].list = sub.list;
-        verifyRows(groups[i], 5);
-        assert(groups[i].names.back() == L"Miscellaneous");
+        auto& lot = groups[i];
+        lot.list = sub.list;
+        verifyRows(lot, {0, 1, 2, 4, 8, 128});
+        sccategoryui::fill(lot, 0x8589);
+        assert(SendMessageW(lot.list, LB_GETSEL, 0, 0) == 0);
+        assert(sccategoryui::selection(lot) == 0x8589);
+        SendMessageW(lot.list, LB_SETCARETINDEX, 0, FALSE);
+        SendMessageW(lot.list, LB_SETSEL, TRUE, 0);
+        sccategoryui::changed(lot);
+        assert(sccategoryui::selection(lot) == 0x8500);
     }
-    sccategoryui::fill(sub, 0x8078);
-    assert(sub.names.at(3) == L"Plants" && sub.names.at(4) == L"Other");
-    assert(SendMessageW(sub.list, LB_GETSEL, 3, 0) == 1);
-    assert(SendMessageW(sub.list, LB_GETSEL, 4, 0) == 0);
-    assert(sccategoryui::selection(sub) == 0x8078);
-    SendMessageW(sub.list, LB_SETSEL, FALSE, 3);
+    auto& build = groups[3];
+    build.list = CreateWindowW(
+        L"LISTBOX", L"", WS_CHILD, 0, 0, 100, 100, owner, nullptr, scui::instance, nullptr);
+    assert(build.list);
+    for (unsigned i = 0; i < 8; ++i) {
+        sccategoryui::fill(build, uint16_t(0xa500 | i));
+        assert(SendMessageW(build.list, LB_GETCURSEL, 0, 0) == int(i));
+        SendMessageW(build.list, LB_SETCURSEL, 7 - i, 0);
+        assert(sccategoryui::selection(build) == int(0xa507 - i));
+    }
+    DestroyWindow(build.list);
+    sccategoryui::setSubcategories(sub, 32 | 64);
+    assert(sub.names.size() == 5 && sub.names.at(3) == L"Plants");
+    sccategoryui::fill(sub, 0x8080);
+    sccategoryui::changed(sub);
+    assert(sccategoryui::selection(sub) == 0x8080);
+    assert(scpresetsui::describeField(2, {0, 32, 128}) == L"Unlisted setting");
     SendMessageW(sub.list, LB_SETSEL, TRUE, 4);
-    assert(sccategoryui::selection(sub) == 0x80f0);
+    sccategoryui::changed(sub);
+    assert(sccategoryui::selection(sub) == 0x8010);
     assert(scpresetsui::describeField(2, {0, 32, 8}) == L"Plants");
-    assert(scpresetsui::describeField(2, {0, 32, 128}) == L"Other");
+    assert(scpresetsui::describeField(2, {0, 32, 16}) == L"Other");
     assert(scpresetsui::describeField(2, {0, 64, 100}) == L"Creativity, Pets, Magic");
-    assert(scpresetsui::describeField(2, {0, 32, 16}) == L"None");
-    assert(scpresetsui::describeField(1, {0, 32, 8}) == L"Decorative");
+    assert(scpresetsui::describeField(4, {0, 0, 0, 0, 128}) == L"Miscellaneous");
     sccategoryui::setSubcategories(sub, 0);
     assert(sub.names.empty());
-    sccategoryui::setSubcategories(sub, 32 | 64);
-    assert(sub.names.size() == 7 && sub.names.at(3) == L"Plants / Wardrobe");
-    verifyRows(sub, 7);
     DestroyWindow(sub.list);
     auto original = dynamic_test::sample();
     auto resources = scwrite::parse(original);

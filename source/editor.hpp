@@ -44,9 +44,11 @@ struct State {
     std::vector<Category> groups;
     Preview image;
 };
-inline void subcategories(State* s) {
+inline void subcategories(State* s, bool userEdit = false) {
     auto &function = s->groups[1], &sub = s->groups[2];
     uint16_t mask = selection(function) & 255, value = selection(sub);
+    if (userEdit && sub.activeFunction != scpresets::firstFunction(mask))
+        value &= 0xff00;
     setSubcategories(sub, mask);
     fill(sub, value);
     EnableWindow(sub.list, mask != 0 && s->doc->has(s->primary, sccatalog::Subcategory));
@@ -148,9 +150,9 @@ inline void create(State* s) {
         item.pszText = (LPWSTR)name;
         TabCtrl_InsertItem(s->tabs, index++, &item);
     }
-    s->help = label(hwnd,
-                    L"Click entries to toggle them. No selection means None. Unrecognized flags "
-                    L"are preserved.");
+    s->help = label(
+        hwnd,
+        L"Click entries to toggle them. The first selected function determines the subcategories.");
     s->groups = sccategoryui::definitions();
     for (size_t i = 0; i < s->groups.size(); i++) {
         auto& g = s->groups[i];
@@ -365,8 +367,12 @@ inline LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                 (id >= AllLanguages && id <= ReadOnly && event == BN_CLICKED) ||
                                 (id >= FirstList && event == LBN_SELCHANGE))) {
                 s->dirty = true;
-                if (id == FirstList + 1)
-                    subcategories(s);
+                if (id >= FirstList && size_t(id - FirstList) < s->groups.size() &&
+                    event == LBN_SELCHANGE) {
+                    sccategoryui::changed(s->groups[size_t(id - FirstList)]);
+                    if (id == FirstList + 1)
+                        subcategories(s, true);
+                }
             }
             return 0;
         }

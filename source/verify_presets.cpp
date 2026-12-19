@@ -3,6 +3,7 @@
 #undef NDEBUG
 #endif
 #include "presets.hpp"
+#include "dynamic_test_data.hpp"
 #include "help_content.hpp"
 #include <cassert>
 #include <filesystem>
@@ -29,7 +30,45 @@ static void write(const fs::path& path, const Bytes& bytes) {
     sc::writeFile(f, bytes);
     assert(fclose(f) == 0);
 }
+static void flagRoundTrip() {
+    using namespace scpresets;
+    constexpr size_t offsets[] = {78, 80, 188, 138, 190, 194, 198, 206, 208};
+    Settings current{};
+    current.fill(0xa580);
+    sccatalog::Document blank(dynamic_test::sample());
+    sccatalog::Changes seed;
+    for (size_t off : offsets)
+        seed.words[off] = 0xa580;
+    sccatalog::Document doc(blank.edit(1, seed));
+    Preset p;
+    p.groups = allGroups;
+    p.values = {137, 32, 24, 7, 129, 130, 132, 136, 143};
+    auto values = apply(current, p, allGroups);
+    sccatalog::Changes changes;
+    auto expected = doc.definition(1);
+    for (size_t i = 0; i < fields.size(); ++i) {
+        assert(fields[i] == offsets[i]);
+        changes.words[fields[i]] = values[i];
+        expected[offsets[i]] = uint8_t(p.values[i]);
+    }
+    sccatalog::Document reopened(doc.edit(1, changes));
+    assert(reopened.definition(1) == expected);
+    for (uint16_t build = 0; build < 8; ++build) {
+        p.values[3] = build;
+        auto result = apply(current, p, 4);
+        assert(result[3] == (0xa500 | build));
+        assert(capture(result)[3] == build);
+    }
+    p.id = 7;
+    p.values[2] = 128;
+    assert(apply(current, p, 2)[2] == 0xa510);
+    assert(p.values[2] == 128);
+    assert(apply(current, p, 1)[2] == 0xa580);
+    assert(apply(current, p, 2, 3)[2] == 0xa580);
+    puts("PASS: SimCategorizer-compatible low bytes, Build, Away Lots and legacy preset Other");
+}
 int main(int argc, char** argv) {
+    flagRoundTrip();
     using namespace scpresets;
     auto recipes = starters();
     assert(recipes.size() == 23 && recipes[0].starter && recipes[0].values[1] == 32);
@@ -43,39 +82,40 @@ int main(int argc, char** argv) {
     for (size_t i = 1; i < current.size(); i++)
         assert(rooms[i] == current[i]);
     auto buy = apply(current, paint, 2);
-    assert(buy[0] == current[0] && buy[1] == 0x8020 && buy[2] == 0x8051);
+    assert(buy[0] == current[0] && buy[1] == 0x8020 && buy[2] == 0x8001);
     for (size_t i = 3; i < current.size(); i++)
         assert(buy[i] == current[i]);
-    constexpr uint16_t expected[] = {143, 143, 143, 143, 143, 143, 239, 143};
+    constexpr uint16_t expected[] = {31, 31, 31, 31, 31, 31, 127, 31};
     for (unsigned i = 0; i < 8; ++i) {
         uint16_t function = uint16_t(0x8000 | (1u << i));
         assert(subMask(function) == expected[i]);
         for (unsigned value = 0; value < 256; ++value) {
             Settings source = {0, function, uint16_t(value | 0x8000)};
             assert(capture(source)[2] == (value & expected[i]));
-            assert(apply(source, recipes.back(), 2)[2] == (source[2] & ~expected[i]));
+            assert(apply(source, recipes.back(), 2)[2] == 0x8000);
         }
     }
     for (size_t field = 4; field < fields.size(); ++field) {
         Settings source{};
         source[field] = 0x80ff;
         assert(capture(source)[field] == 0x8f);
-        assert(apply(source, recipes.back(), 1u << groupFor(field))[field] == 0x8070);
+        assert(apply(source, recipes.back(), 1u << groupFor(field))[field] == 0x8000);
     }
     for (unsigned f = 1; f <= 255; ++f) {
-        Settings hidden = {0, uint16_t(f), 0x8010};
+        Settings hidden = {0, uint16_t(f), 0x8080};
         assert(capture(hidden)[2] == 0);
-        assert(apply(hidden, paint, 2)[2] == 0x8011);
-        assert(apply(hidden, recipes.back(), 2)[2] == 0x8010);
+        assert(apply(hidden, paint, 2)[2] == 0x8001);
+        assert(apply(hidden, recipes.back(), 2)[2] == 0x8000);
+        assert(subMask(uint16_t(f)) == ((f & 127) == 64 ? 127 : 31));
     }
     auto plants = std::find_if(
         recipes.begin(), recipes.end(), [](const Preset& p) { return p.name == "Plants"; });
     assert(plants != recipes.end() && plants->values[1] == 32 && plants->values[2] == 8);
     Settings other = {0, 32, 0x80e0};
     auto planted = apply(other, *plants, 2);
-    assert(planted[2] == 0x8068 && capture(planted)[2] == 8);
-    assert(capture(other)[2] == 128);
-    assert(apply(planted, paint, 2)[2] == 0x8061);
+    assert(planted[2] == 0x8008 && capture(planted)[2] == 8);
+    assert(capture(other)[2] == 0);
+    assert(apply(planted, paint, 2)[2] == 0x8001);
     auto custom = paint;
     custom.starter = false;
     custom.id = 1;
@@ -87,7 +127,7 @@ int main(int argc, char** argv) {
     edited[0] ^= 4;
     assert(edited[0] == 0xa50c && edited[1] == current[1]);
     auto clear = apply(current, recipes.back(), 255);
-    assert(clear[0] == 0xa500 && clear[1] == 0x8000 && clear[2] == 0x8050 && clear[3] == 0);
+    assert(clear[0] == 0xa500 && clear[1] == 0x8000 && clear[2] == 0x8000 && clear[3] == 0);
     assert(clear[4] == 0x8300 && clear[8] == 0x8100);
     assert(apply(current, paint, 2, 1) == current);
     fails([&] { apply(current, paint, 4); });
@@ -142,9 +182,9 @@ int main(int argc, char** argv) {
            about.find(CURATOR_VERSION_W) != std::wstring::npos &&
            about.find(CURATOR_UPDATED_W) != std::wstring::npos &&
            about.find(L"rebuild") == std::wstring::npos);
-    puts(
-        "PASS: optional explicit preset scopes, before/after customization, unselected/unknown-bit "
-        "preservation, coupled buy-mode fields, absent fields and recognized-category clearing");
+    puts("PASS: optional explicit preset scopes, before/after customization, unselected group and "
+         "high-byte "
+         "preservation, coupled buy-mode fields, absent fields and recognized-category clearing");
     puts("PASS: custom preset Unicode/bounds/serialization, corrupt/truncated/duplicate rejection; "
          "Help search/topics and About identity/credit/date");
     if (argc == 3) {

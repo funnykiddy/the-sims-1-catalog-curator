@@ -144,7 +144,8 @@ int wmain(int argc, wchar_t** argv) {
                !IsWindowEnabled(GetDlgItem(window, scpresetsui::Use)));
         assert(scui::text(manager.preview).find(L"Current:") == std::wstring::npos);
         ListView_SetCheckState(manager.groups, 7, TRUE);
-        SendMessageW(manager.categories[8].list, LB_SETSEL, TRUE, 1);
+        SendMessageW(manager.categories[8].list, LB_SETCARETINDEX, 2, FALSE);
+        SendMessageW(manager.categories[8].list, LB_SETSEL, TRUE, 2);
         SendMessageW(window, WM_COMMAND, MAKEWPARAM(scpresetsui::FirstField + 8, LBN_SELCHANGE), 0);
         assert(manager.checked == (3 | 128) && manager.draft.values[8] == 2);
         scpresets::Preset managed;
@@ -176,8 +177,8 @@ int wmain(int argc, wchar_t** argv) {
         fails([&] { scpresetstore::save(stale, {custom}, store); });
         snapshot = scpresetstore::save(snapshot, {}, store);
         assert(scpresetstore::load(store).presets.empty());
-        // The last entry uses bit 7 even for short lists.
-        constexpr uint16_t masks[] = {0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0xef, 0x8f};
+        // Other uses bit 4. Miscellaneous also exposes Pets and Magic.
+        constexpr uint16_t masks[] = {31, 31, 31, 31, 31, 31, 127, 31};
         assert(sccategoryui::subs.size() == std::size(masks));
         for (size_t i = 0; i < std::size(masks); i++)
             assert(scpresets::subMask(uint16_t(1u << i)) == masks[i]);
